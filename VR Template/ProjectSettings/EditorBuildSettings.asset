@@ -4,7 +4,13 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/ForestClearingStudy.unity
+    guid: 4edf434b951e043168151c2ebdbffb97
+  - enabled: 1
+    path: Assets/Scenes/PolarH10TestScene.unity
+    guid: 618a0066dc6064812817457e770f4926
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
   m_UseUCBPForAssetBundles: 0

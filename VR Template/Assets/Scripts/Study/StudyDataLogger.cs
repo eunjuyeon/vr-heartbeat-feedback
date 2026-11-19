@@ -1,0 +1,670 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+
+namespace VRHeartbeatStudy
+{
+    /// <summary>
+    /// Crash-safe per-participant study data logger.
+    /// Computes strictly window-bounded 30 s HRV metrics (mean HR, RMSSD, SDNN, pNN50)
+    /// per Munoz et al. (2015), logs raw RR intervals and beat events, and exports
+    /// ANOVA-ready CSVs + JSON metadata using invariant dot-decimal formatting.
+    /// </summary>
+    public class StudyDataLogger : MonoBehaviour
+    {
+        [Serializable]
+        public struct EpochMetricsSummary
+        {
+            public int epochIndex;
+            public string epochLabel;
+            public float epochDurationSec;
+            public int nnCount;
+            public int rejectedRrCount;
+            public float contactOkPct;
+            public float meanHrBpm;
+            public float meanRrMs;
+            public float rmssdMs;
+            public float sdnnMs;
+            public float pnn50Pct;
+            public float deltaHrBpm;
+            public float deltaRmssdMs;
+            public float deltaSdnnMs;
+            public float presentedBpmMean;
+            public bool validEpoch;
+            public bool simulatedData;
+        }
+
+        [Serializable]
+        public struct SubjectiveTrialResponse
+        {
+            public bool matchedRealHeartbeat;
+            public int perceivedHrBpm;
+            public int samValence;
+            public int samArousal;
+            public int fmsSickness;
+            public string notes;
+
+            public static SubjectiveTrialResponse CreateDefault()
+            {
+                return new SubjectiveTrialResponse
+                {
+                    matchedRealHeartbeat = true,
+                    perceivedHrBpm = 70,
+                    samValence = 5,
+                    samArousal = 4,
+                    fmsSickness = 0,
+                    notes = string.Empty
+                };
+            }
+        }
+
+        [Serializable]
+        private class SessionMetadata
+        {
+            public string participant_id;
+            public int latin_square_row;
+            public string condition_order;
+            public string started_utc_iso;
+            public string ended_utc_iso;
+            public string status;
+            public string posture_mode;
+            public float baseline_duration_s;
+            public float feedback_duration_s;
+            public float epoch_duration_s;
+            public float washout_duration_s;
+            public int completed_trials;
+            public string unity_version;
+            public string platform;
+            public string session_notes;
+        }
+
+        [Header("Export Path & Validity Settings")]
+        [Tooltip("When running inside the Unity Editor, writes to <ProjectRoot>/StudyData/ instead of persistentDataPath.")]
+        public bool saveInsideProjectInEditor = true;
+
+        [Tooltip("Minimum accepted NN intervals required in a full 30 s epoch (scales proportionally for shorter test epochs).")]
+        public int minValidNnFor30s = 15;
+
+        [Range(50f, 100f)]
+        public float minContactPct = 85f;
+
+        [Range(0.10f, 0.50f)]
+        [Tooltip("Reject RR intervals deviating more than this fraction from the recent median RR.")]
+        public float artifactDeviationThreshold = 0.25f;
+
+        public bool IsSessionOpen { get; private set; }
+        public string ActiveSessionDirectory { get; private set; }
+
+        private StreamWriter _epochsWriter;
+        private StreamWriter _subjectiveWriter;
+        private StreamWriter _rrWriter;
+        private StreamWriter _eventsWriter;
+        private SessionMetadata _metadata;
+
+        // Current epoch accumulation state (strictly window-bounded, never leaks across epochs)
+        private int _curTrialIndex;
+        private StudyConditionSpec _curCondition;
+        private string _curPhase = "Idle";
+        private int _curEpochIndex = -1;
+        private string _curEpochLabel = "-";
+        private string _curEpochStartIso;
+        private float _curEpochStartUnityTime;
+
+        private readonly List<float> _epochRrMs = new List<float>(128);
+        private readonly List<int> _epochPacketBpms = new List<int>(64);
+        private readonly List<float> _epochPresentedBpms = new List<float>(128);
+        private readonly List<float> _recentValidRrHistory = new List<float>(32);
+        private int _epochRejectedRr;
+        private int _epochContactOkCount;
+        private int _epochTotalPacketCount;
+        private bool _epochSawSimulated;
+
+        // Trial-level baseline T0 reference (reset each condition)
+        private float _baselineHrBpm;
+        private float _baselineRmssdMs;
+        private float _baselineSdnnMs;
+        private bool _hasBaselineForTrial;
+
+        public string GetStudyDataRootPath()
+        {
+#if UNITY_EDITOR
+            if (saveInsideProjectInEditor)
+            {
+                return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "StudyData"));
+            }
+#endif
+            return Path.Combine(Application.persistentDataPath, "StudyData");
+        }
+
+        public bool StartSession(
+            string participantId,
+            int latinSquareRow,
+            PostureMode postureMode,
+            float baselineSec,
+            float feedbackSec,
+            float epochSec,
+            float washoutSec,
+            string sessionNotes)
+        {
+            CloseSession("interrupted_by_new_session");
+
+            string safeId = SanitizeFileSegment(string.IsNullOrWhiteSpace(participantId) ? "P01" : participantId.Trim());
+            string stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            string root = GetStudyDataRootPath();
+            Directory.CreateDirectory(root);
+
+            string folder = Path.Combine(root, $"{safeId}_{stamp}");
+            int suffix = 1;
+            while (Directory.Exists(folder))
+            {
+                folder = Path.Combine(root, $"{safeId}_{stamp}_{suffix++}");
+            }
+            Directory.CreateDirectory(folder);
+            ActiveSessionDirectory = folder;
+
+            _recentValidRrHistory.Clear();
+            ClearEpochAccumulators();
+            _hasBaselineForTrial = false;
+
+            _metadata = new SessionMetadata
+            {
+                participant_id = safeId,
+                latin_square_row = latinSquareRow,
+                condition_order = WilliamsLatinSquare.FormatSequenceSummary(latinSquareRow),
+                started_utc_iso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+                ended_utc_iso = string.Empty,
+                status = "in_progress",
+                posture_mode = postureMode.ToString(),
+                baseline_duration_s = baselineSec,
+                feedback_duration_s = feedbackSec,
+                epoch_duration_s = epochSec,
+                washout_duration_s = washoutSec,
+                completed_trials = 0,
+                unity_version = Application.unityVersion,
+                platform = Application.platform.ToString(),
+                session_notes = sessionNotes ?? string.Empty
+            };
+
+            try
+            {
+                _epochsWriter = OpenCsvWriter(
+                    Path.Combine(folder, "epochs_anova.csv"),
+                    "participant_id,latin_square_row,trial_index,condition_code,modality,speed_condition,phase,epoch_index,epoch_label,epoch_start_iso,epoch_duration_s,nn_count,rejected_rr_count,contact_ok_pct,mean_hr_bpm,mean_rr_ms,rmssd_ms,sdnn_ms,pnn50_pct,delta_hr_bpm,delta_rmssd_ms,delta_sdnn_ms,presented_bpm_mean,valid_epoch,simulated_data"
+                );
+                _subjectiveWriter = OpenCsvWriter(
+                    Path.Combine(folder, "subjective_responses.csv"),
+                    "participant_id,latin_square_row,trial_index,condition_code,modality,speed_condition,matched_real_heartbeat,discrimination_correct,perceived_hr_bpm,actual_trial_mean_hr_bpm,presented_trial_mean_hr_bpm,perceived_minus_actual_bpm,sam_valence,sam_arousal,fms_sickness,washout_duration_s,submitted_iso,notes"
+                );
+                _rrWriter = OpenCsvWriter(
+                    Path.Combine(folder, "rr_intervals_raw.csv"),
+                    "participant_id,trial_index,condition_code,phase,epoch_index,epoch_label,unity_time_s,utc_iso,packet_seq,bpm_reported,rr_ms,accepted_nn,contact_ok,simulated"
+                );
+                _eventsWriter = OpenCsvWriter(
+                    Path.Combine(folder, "feedback_events.csv"),
+                    "participant_id,trial_index,condition_code,modality,speed_condition,phase,epoch_index,unity_time_s,utc_iso,true_bpm,manipulated_bpm,prediction_error_ms,simulated"
+                );
+
+                WriteMetadataFile();
+                IsSessionOpen = true;
+                Debug.Log($"[StudyDataLogger] Session opened at: {ActiveSessionDirectory}");
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[StudyDataLogger] Failed to open session files: {e.Message}");
+                CloseSession("open_failed");
+                return false;
+            }
+        }
+
+        public void BeginEpoch(int trialIndex, StudyConditionSpec condition, string phaseName, int epochIndex, string epochLabel)
+        {
+            if (!IsSessionOpen) return;
+
+            _curTrialIndex = trialIndex;
+            _curCondition = condition;
+            _curPhase = phaseName;
+            _curEpochIndex = epochIndex;
+            _curEpochLabel = epochLabel;
+            _curEpochStartIso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+            _curEpochStartUnityTime = Time.unscaledTime;
+
+            if (epochIndex == 0)
+            {
+                _hasBaselineForTrial = false;
+                _baselineHrBpm = 0f;
+                _baselineRmssdMs = 0f;
+                _baselineSdnnMs = 0f;
+            }
+
+            ClearEpochAccumulators();
+        }
+
+        public void RecordPolarPacket(PolarHeartRatePacket packet)
+        {
+            if (!IsSessionOpen || packet == null) return;
+            if (_curEpochIndex < 0) return;
+
+            if (packet.bpm > 0)
+            {
+                _epochPacketBpms.Add(packet.bpm);
+                _epochTotalPacketCount++;
+                if (packet.contact) _epochContactOkCount++;
+                if (packet.simulated) _epochSawSimulated = true;
+            }
+
+            if (packet.rr_ms == null || packet.rr_ms.Length == 0) return;
+
+            for (int i = 0; i < packet.rr_ms.Length; i++)
+            {
+                RecordSingleRR(packet.rr_ms[i], packet.seq, packet.bpm, packet.contact, packet.simulated);
+            }
+            _rrWriter?.Flush();
+        }
+
+        public void RecordSyntheticRRInterval(float rrMs, int reportedBpm)
+        {
+            if (!IsSessionOpen || _curEpochIndex < 0) return;
+
+            _epochPacketBpms.Add(reportedBpm);
+            _epochTotalPacketCount++;
+            _epochContactOkCount++;
+            _epochSawSimulated = true;
+
+            RecordSingleRR(rrMs, 0, reportedBpm, contactOk: true, simulated: true);
+            _rrWriter?.Flush();
+        }
+
+        public void RecordFeedbackBeat(float trueBpm, float manipulatedBpm, float predictionErrorMs, bool simulated)
+        {
+            if (!IsSessionOpen || _curEpochIndex < 0) return;
+
+            if (manipulatedBpm > 0f)
+            {
+                _epochPresentedBpms.Add(manipulatedBpm);
+            }
+            if (simulated) _epochSawSimulated = true;
+
+            if (_eventsWriter != null)
+            {
+                string utcIso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                string predStr = float.IsNaN(predictionErrorMs) ? "NaN" : F(predictionErrorMs, 2);
+                _eventsWriter.WriteLine(string.Join(",",
+                    Csv(_metadata.participant_id),
+                    I(_curTrialIndex),
+                    Csv(_curCondition.ConditionCode),
+                    Csv(_curCondition.Modality.ToString()),
+                    Csv(_curCondition.Speed.ToString()),
+                    Csv(_curPhase),
+                    I(_curEpochIndex),
+                    F(Time.unscaledTime, 3),
+                    Csv(utcIso),
+                    F(trueBpm, 2),
+                    F(manipulatedBpm, 2),
+                    predStr,
+                    B(simulated)
+                ));
+                _eventsWriter.Flush();
+            }
+        }
+
+        public EpochMetricsSummary FinalizeEpoch(float configuredEpochDurationSec)
+        {
+            EpochMetricsSummary summary = ComputeCurrentEpochMetrics(configuredEpochDurationSec);
+
+            if (!IsSessionOpen) return summary;
+
+            if (_curEpochIndex == 0)
+            {
+                _baselineHrBpm = summary.meanHrBpm;
+                _baselineRmssdMs = summary.rmssdMs;
+                _baselineSdnnMs = summary.sdnnMs;
+                _hasBaselineForTrial = summary.nnCount > 0 || summary.meanHrBpm > 0f;
+                summary.deltaHrBpm = 0f;
+                summary.deltaRmssdMs = 0f;
+                summary.deltaSdnnMs = 0f;
+            }
+            else if (_hasBaselineForTrial && summary.meanHrBpm > 0f)
+            {
+                summary.deltaHrBpm = summary.meanHrBpm - _baselineHrBpm;
+                summary.deltaRmssdMs = summary.rmssdMs - _baselineRmssdMs;
+                summary.deltaSdnnMs = summary.sdnnMs - _baselineSdnnMs;
+            }
+
+            if (_epochsWriter != null)
+            {
+                _epochsWriter.WriteLine(string.Join(",",
+                    Csv(_metadata.participant_id),
+                    I(_metadata.latin_square_row),
+                    I(_curTrialIndex),
+                    Csv(_curCondition.ConditionCode),
+                    Csv(_curCondition.Modality.ToString()),
+                    Csv(_curCondition.Speed.ToString()),
+                    Csv(_curPhase),
+                    I(summary.epochIndex),
+                    Csv(summary.epochLabel),
+                    Csv(_curEpochStartIso),
+                    F(summary.epochDurationSec, 2),
+                    I(summary.nnCount),
+                    I(summary.rejectedRrCount),
+                    F(summary.contactOkPct, 1),
+                    F(summary.meanHrBpm, 2),
+                    F(summary.meanRrMs, 2),
+                    F(summary.rmssdMs, 2),
+                    F(summary.sdnnMs, 2),
+                    F(summary.pnn50Pct, 1),
+                    F(summary.deltaHrBpm, 2),
+                    F(summary.deltaRmssdMs, 2),
+                    F(summary.deltaSdnnMs, 2),
+                    F(summary.presentedBpmMean, 2),
+                    B(summary.validEpoch),
+                    B(summary.simulatedData)
+                ));
+                _epochsWriter.Flush();
+            }
+
+            _curEpochIndex = -1;
+            ClearEpochAccumulators();
+            return summary;
+        }
+
+        public void RecordSubjectiveResponse(
+            int trialIndex,
+            StudyConditionSpec condition,
+            float actualTrialMeanHrBpm,
+            float presentedTrialMeanHrBpm,
+            SubjectiveTrialResponse response,
+            float washoutDurationSec)
+        {
+            if (!IsSessionOpen || _subjectiveWriter == null) return;
+
+            bool isRealCondition = condition.Speed == FeedbackSpeed.Real_Normal;
+            bool discriminationCorrect = isRealCondition == response.matchedRealHeartbeat;
+            float perceivedMinusActual = actualTrialMeanHrBpm > 0f
+                ? (response.perceivedHrBpm - actualTrialMeanHrBpm)
+                : 0f;
+
+            _subjectiveWriter.WriteLine(string.Join(",",
+                Csv(_metadata.participant_id),
+                I(_metadata.latin_square_row),
+                I(trialIndex),
+                Csv(condition.ConditionCode),
+                Csv(condition.Modality.ToString()),
+                Csv(condition.Speed.ToString()),
+                B(response.matchedRealHeartbeat),
+                B(discriminationCorrect),
+                I(response.perceivedHrBpm),
+                F(actualTrialMeanHrBpm, 2),
+                F(presentedTrialMeanHrBpm, 2),
+                F(perceivedMinusActual, 2),
+                I(response.samValence),
+                I(response.samArousal),
+                I(response.fmsSickness),
+                F(washoutDurationSec, 1),
+                Csv(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)),
+                Csv(response.notes)
+            ));
+            _subjectiveWriter.Flush();
+
+            _metadata.completed_trials = Mathf.Max(_metadata.completed_trials, trialIndex);
+            WriteMetadataFile();
+        }
+
+        public void GetLiveEpochStats(out int nnCount, out float meanHrBpm, out float rmssdMs)
+        {
+            EpochMetricsSummary s = ComputeCurrentEpochMetrics(Mathf.Max(1f, Time.unscaledTime - _curEpochStartUnityTime));
+            nnCount = s.nnCount;
+            meanHrBpm = s.meanHrBpm;
+            rmssdMs = s.rmssdMs;
+        }
+
+        public void CloseSession(string finalStatus = "completed")
+        {
+            if (!IsSessionOpen) return;
+
+            if (_metadata != null)
+            {
+                _metadata.status = finalStatus;
+                _metadata.ended_utc_iso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                WriteMetadataFile();
+            }
+
+            SafeCloseWriter(ref _epochsWriter);
+            SafeCloseWriter(ref _subjectiveWriter);
+            SafeCloseWriter(ref _rrWriter);
+            SafeCloseWriter(ref _eventsWriter);
+            IsSessionOpen = false;
+            _curEpochIndex = -1;
+        }
+
+        private void OnDisable()
+        {
+            if (IsSessionOpen) CloseSession("closed_on_disable");
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (IsSessionOpen) CloseSession("closed_on_quit");
+        }
+
+        private void RecordSingleRR(float rrMs, int seq, int reportedBpm, bool contactOk, bool simulated)
+        {
+            bool physValid = rrMs >= 300f && rrMs <= 2000f;
+            bool artifactValid = true;
+            if (physValid && _recentValidRrHistory.Count >= 3)
+            {
+                float med = ComputeMedian(_recentValidRrHistory);
+                if (med > 0f && Mathf.Abs(rrMs - med) / med > artifactDeviationThreshold)
+                {
+                    artifactValid = false;
+                }
+            }
+
+            bool accepted = physValid && artifactValid;
+            if (accepted)
+            {
+                _epochRrMs.Add(rrMs);
+                _recentValidRrHistory.Add(rrMs);
+                if (_recentValidRrHistory.Count > 15)
+                {
+                    _recentValidRrHistory.RemoveAt(0);
+                }
+            }
+            else
+            {
+                _epochRejectedRr++;
+            }
+
+            if (_rrWriter != null)
+            {
+                _rrWriter.WriteLine(string.Join(",",
+                    Csv(_metadata.participant_id),
+                    I(_curTrialIndex),
+                    Csv(_curCondition.ConditionCode),
+                    Csv(_curPhase),
+                    I(_curEpochIndex),
+                    Csv(_curEpochLabel),
+                    F(Time.unscaledTime, 3),
+                    Csv(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)),
+                    I(seq),
+                    I(reportedBpm),
+                    F(rrMs, 2),
+                    B(accepted),
+                    B(contactOk),
+                    B(simulated)
+                ));
+            }
+        }
+
+        private EpochMetricsSummary ComputeCurrentEpochMetrics(float targetDurationSec)
+        {
+            int n = _epochRrMs.Count;
+            float elapsed = Mathf.Max(0.1f, Time.unscaledTime - _curEpochStartUnityTime);
+            float contactPct = _epochTotalPacketCount > 0
+                ? (_epochContactOkCount / (float)_epochTotalPacketCount) * 100f
+                : 0f;
+
+            float meanRr = 0f;
+            float meanHr = 0f;
+            float rmssd = 0f;
+            float sdnn = 0f;
+            float pnn50 = 0f;
+
+            if (n >= 1)
+            {
+                double sumRr = 0.0;
+                for (int i = 0; i < n; i++) sumRr += _epochRrMs[i];
+                meanRr = (float)(sumRr / n);
+                meanHr = meanRr > 0f ? 60000f / meanRr : 0f;
+            }
+            else if (_epochPacketBpms.Count > 0)
+            {
+                double sumBpm = 0.0;
+                for (int i = 0; i < _epochPacketBpms.Count; i++) sumBpm += _epochPacketBpms[i];
+                meanHr = (float)(sumBpm / _epochPacketBpms.Count);
+            }
+
+            if (n >= 2)
+            {
+                double sumSqDiff = 0.0;
+                int nn50 = 0;
+                for (int i = 0; i < n - 1; i++)
+                {
+                    double diff = _epochRrMs[i + 1] - _epochRrMs[i];
+                    sumSqDiff += diff * diff;
+                    if (Math.Abs(diff) > 50.0) nn50++;
+                }
+                rmssd = (float)Math.Sqrt(sumSqDiff / (n - 1));
+                pnn50 = (nn50 / (float)(n - 1)) * 100f;
+
+                double sumVar = 0.0;
+                for (int i = 0; i < n; i++)
+                {
+                    double d = _epochRrMs[i] - meanRr;
+                    sumVar += d * d;
+                }
+                sdnn = (float)Math.Sqrt(sumVar / (n - 1));
+            }
+
+            float presentedMean = 0f;
+            if (_epochPresentedBpms.Count > 0)
+            {
+                double sumPres = 0.0;
+                for (int i = 0; i < _epochPresentedBpms.Count; i++) sumPres += _epochPresentedBpms[i];
+                presentedMean = (float)(sumPres / _epochPresentedBpms.Count);
+            }
+
+            int requiredNn = targetDurationSec >= 25f
+                ? minValidNnFor30s
+                : Mathf.Max(2, Mathf.RoundToInt(minValidNnFor30s * (targetDurationSec / 30f)));
+            bool validEpoch = n >= requiredNn && contactPct >= minContactPct;
+
+            return new EpochMetricsSummary
+            {
+                epochIndex = _curEpochIndex,
+                epochLabel = _curEpochLabel,
+                epochDurationSec = elapsed,
+                nnCount = n,
+                rejectedRrCount = _epochRejectedRr,
+                contactOkPct = contactPct,
+                meanHrBpm = meanHr,
+                meanRrMs = meanRr,
+                rmssdMs = rmssd,
+                sdnnMs = sdnn,
+                pnn50Pct = pnn50,
+                deltaHrBpm = 0f,
+                deltaRmssdMs = 0f,
+                deltaSdnnMs = 0f,
+                presentedBpmMean = presentedMean,
+                validEpoch = validEpoch,
+                simulatedData = _epochSawSimulated
+            };
+        }
+
+        private void ClearEpochAccumulators()
+        {
+            _epochRrMs.Clear();
+            _epochPacketBpms.Clear();
+            _epochPresentedBpms.Clear();
+            _epochRejectedRr = 0;
+            _epochContactOkCount = 0;
+            _epochTotalPacketCount = 0;
+            _epochSawSimulated = false;
+        }
+
+        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+        private void WriteMetadataFile()
+        {
+            if (_metadata == null || string.IsNullOrEmpty(ActiveSessionDirectory)) return;
+            string json = JsonUtility.ToJson(_metadata, true);
+            File.WriteAllText(Path.Combine(ActiveSessionDirectory, "session_metadata.json"), json, Utf8NoBom);
+        }
+
+        private static StreamWriter OpenCsvWriter(string path, string headerLine)
+        {
+            StreamWriter w = new StreamWriter(path, append: false, Utf8NoBom);
+            w.WriteLine(headerLine);
+            w.Flush();
+            return w;
+        }
+
+        private static void SafeCloseWriter(ref StreamWriter writer)
+        {
+            if (writer == null) return;
+            try
+            {
+                writer.Flush();
+                writer.Dispose();
+            }
+            catch { /* ignore on shutdown */ }
+            writer = null;
+        }
+
+        private static float ComputeMedian(List<float> values)
+        {
+            List<float> copy = new List<float>(values);
+            copy.Sort();
+            int mid = copy.Count / 2;
+            return (copy.Count % 2 == 1) ? copy[mid] : 0.5f * (copy[mid - 1] + copy[mid]);
+        }
+
+        private static string SanitizeFileSegment(string input)
+        {
+            StringBuilder sb = new StringBuilder(input.Length);
+            foreach (char c in input)
+            {
+                sb.Append(char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '_');
+            }
+            return sb.ToString();
+        }
+
+        private static string Csv(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            if (value.Contains(",") || value.Contains("\"") || value.Contains("\n") || value.Contains("\r"))
+            {
+                return "\"" + value.Replace("\"", "\"\"") + "\"";
+            }
+            return value;
+        }
+
+        private static string F(float value, int decimals)
+        {
+            return value.ToString("F" + decimals, CultureInfo.InvariantCulture);
+        }
+
+        private static string I(int value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static string B(bool value)
+        {
+            return value ? "true" : "false";
+        }
+    }
+}

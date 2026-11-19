@@ -1,0 +1,108 @@
+using System;
+using System.Text;
+
+namespace VRHeartbeatStudy
+{
+    [Serializable]
+    public struct StudyConditionSpec
+    {
+        public int Index;
+        public string ConditionCode;
+        public string DisplayLabel;
+        public FeedbackModality Modality;
+        public FeedbackSpeed Speed;
+
+        public StudyConditionSpec(
+            int index,
+            string conditionCode,
+            string displayLabel,
+            FeedbackModality modality,
+            FeedbackSpeed speed)
+        {
+            Index = index;
+            ConditionCode = conditionCode;
+            DisplayLabel = displayLabel;
+            Modality = modality;
+            Speed = speed;
+        }
+    }
+
+    /// <summary>
+    /// Carryover-balanced 6x6 Williams Latin Square for the 3 (Visual/Audio/Haptic)
+    /// x 2 (Normal 0% / Faster +20%) within-subjects experimental design.
+    /// Every condition appears once per position and precedes every other condition equally often.
+    /// </summary>
+    public static class WilliamsLatinSquare
+    {
+        public const int ConditionCount = 6;
+
+        public static readonly StudyConditionSpec[] CanonicalConditions =
+        {
+            new StudyConditionSpec(0, "Vis_Real", "Visual — Normal (0%)",   FeedbackModality.Visual, FeedbackSpeed.Real_Normal),
+            new StudyConditionSpec(1, "Vis_Fast", "Visual — Faster (+20%)", FeedbackModality.Visual, FeedbackSpeed.Faster_Plus20),
+            new StudyConditionSpec(2, "Aud_Real", "Audio — Normal (0%)",    FeedbackModality.Audio,  FeedbackSpeed.Real_Normal),
+            new StudyConditionSpec(3, "Aud_Fast", "Audio — Faster (+20%)",  FeedbackModality.Audio,  FeedbackSpeed.Faster_Plus20),
+            new StudyConditionSpec(4, "Hap_Real", "Haptic — Normal (0%)",   FeedbackModality.Haptic, FeedbackSpeed.Real_Normal),
+            new StudyConditionSpec(5, "Hap_Fast", "Haptic — Faster (+20%)", FeedbackModality.Haptic, FeedbackSpeed.Faster_Plus20)
+        };
+
+        private static readonly int[,] Matrix =
+        {
+            { 0, 1, 5, 2, 4, 3 },
+            { 1, 2, 0, 3, 5, 4 },
+            { 2, 3, 1, 4, 0, 5 },
+            { 3, 4, 2, 5, 1, 0 },
+            { 4, 5, 3, 0, 2, 1 },
+            { 5, 0, 4, 1, 3, 2 }
+        };
+
+        public static int GetRowIndexForParticipant(string participantId)
+        {
+            if (!string.IsNullOrWhiteSpace(participantId))
+            {
+                // Extract numeric digits from IDs like "P01", "P07", "VP12", "P99_TEST"
+                StringBuilder digits = new StringBuilder();
+                foreach (char ch in participantId)
+                {
+                    if (char.IsDigit(ch))
+                        digits.Append(ch);
+                }
+
+                if (digits.Length > 0 && int.TryParse(digits.ToString(), out int numericId) && numericId > 0)
+                {
+                    return (numericId - 1) % ConditionCount;
+                }
+
+                uint hash = 2166136261u;
+                foreach (char ch in participantId)
+                {
+                    hash = (hash ^ ch) * 16777619u;
+                }
+                return (int)(hash % ConditionCount);
+            }
+            return 0;
+        }
+
+        public static StudyConditionSpec[] GetSequenceForRow(int rowIndex)
+        {
+            int row = ((rowIndex % ConditionCount) + ConditionCount) % ConditionCount;
+            StudyConditionSpec[] sequence = new StudyConditionSpec[ConditionCount];
+            for (int col = 0; col < ConditionCount; col++)
+            {
+                sequence[col] = CanonicalConditions[Matrix[row, col]];
+            }
+            return sequence;
+        }
+
+        public static string FormatSequenceSummary(int rowIndex)
+        {
+            StudyConditionSpec[] seq = GetSequenceForRow(rowIndex);
+            string[] codes = new string[seq.Length];
+            for (int i = 0; i < seq.Length; i++)
+            {
+                codes[i] = seq[i].ConditionCode;
+            }
+            return string.Join(" -> ", codes);
+        }
+    }
+}
