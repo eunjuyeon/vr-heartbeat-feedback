@@ -34,7 +34,6 @@ namespace VRHeartbeatStudy
         [Header("System References")]
         public PolarUDPReceiver polarReceiver;
         public AudioSource heartbeatAudioSource;
-        public ForestAmbientAudio forestAmbientAudio;
         public Transform visualHeartRoot;
         public Renderer visualHeartRenderer;
 
@@ -169,11 +168,6 @@ namespace VRHeartbeatStudy
             if (visualHeartRoot != null)
             {
                 visualHeartRoot.gameObject.SetActive(activeModality == FeedbackModality.Visual);
-            }
-
-            if (forestAmbientAudio != null)
-            {
-                forestAmbientAudio.SetDuckedForAudioFeedback(activeModality == FeedbackModality.Audio);
             }
         }
 

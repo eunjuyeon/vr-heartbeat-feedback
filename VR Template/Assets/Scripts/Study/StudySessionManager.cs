@@ -26,7 +26,6 @@ namespace VRHeartbeatStudy
         public HeartbeatFeedbackController feedbackController;
         public PolarUDPReceiver polarReceiver;
         public StudyEnvironmentRig environmentRig;
-        public ForestAmbientAudio ambientAudio;
         public StudyDataLogger dataLogger;
         public InVRQuestionnaireDisplay questionnaireDisplay;
 
@@ -76,7 +75,6 @@ namespace VRHeartbeatStudy
             if (feedbackController == null) feedbackController = FindFirstObjectByType<HeartbeatFeedbackController>();
             if (polarReceiver == null) polarReceiver = FindFirstObjectByType<PolarUDPReceiver>();
             if (environmentRig == null) environmentRig = FindFirstObjectByType<StudyEnvironmentRig>();
-            if (ambientAudio == null) ambientAudio = FindFirstObjectByType<ForestAmbientAudio>();
             if (dataLogger == null) dataLogger = FindFirstObjectByType<StudyDataLogger>();
             if (questionnaireDisplay == null) questionnaireDisplay = FindFirstObjectByType<InVRQuestionnaireDisplay>();
 
@@ -687,11 +685,6 @@ namespace VRHeartbeatStudy
                     feedbackController.useSimulatedFallbackWhenNoUDP,
                     $" Offline Sim HR Fallback ({feedbackController.simulatedBpm:F0} BPM)"
                 );
-            }
-
-            if (ambientAudio != null)
-            {
-                ambientAudio.enableAmbience = GUILayout.Toggle(ambientAudio.enableAmbience, " Forest Breeze Ambience");
             }
         }
 

@@ -22,7 +22,6 @@ namespace VRHeartbeatStudy
         [Header("Study References")]
         public HeartbeatFeedbackController feedbackController;
         public StudyEnvironmentRig environmentRig;
-        public ForestAmbientAudio ambientAudio;
 
         [Header("ANOVA Timeline Settings (Seconds)")]
         [Range(10f, 90f)]
@@ -59,7 +58,6 @@ namespace VRHeartbeatStudy
         {
             if (feedbackController == null) feedbackController = FindFirstObjectByType<HeartbeatFeedbackController>();
             if (environmentRig == null) environmentRig = FindFirstObjectByType<StudyEnvironmentRig>();
-            if (ambientAudio == null) ambientAudio = FindFirstObjectByType<ForestAmbientAudio>();
             _hasSessionManager = FindFirstObjectByType<StudySessionManager>() != null;
         }
 
@@ -215,11 +213,6 @@ namespace VRHeartbeatStudy
                 if (GUILayout.Button("Seated")) environmentRig.SetPosture(PostureMode.Seated);
                 if (GUILayout.Button("Standing")) environmentRig.SetPosture(PostureMode.Standing);
                 GUILayout.EndHorizontal();
-            }
-
-            if (ambientAudio != null)
-            {
-                ambientAudio.enableAmbience = GUILayout.Toggle(ambientAudio.enableAmbience, " Forest Breeze Ambience");
             }
 
             GUILayout.Space(6);

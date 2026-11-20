@@ -402,7 +402,7 @@ namespace VRHeartbeatStudy.Editor
             // 6. Study Anchors (Spawn, Future Gaze Task Zone, Post-Condition VR Questionnaire Board)
             BuildStudyAnchors(qPanelMat, qAccentMat, out InVRQuestionnaireDisplay questionnaireDisplay);
 
-            // 7. Study Systems (Polar Receiver, Feedback Controller, Protocol Config, Session Manager, Data Logger, Ambient Audio)
+            // 7. Study Systems (Polar Receiver, Feedback Controller, Protocol Config, Session Manager, Data Logger)
             BuildStudySystems(envRig, visualHeartRoot, visualHeartRenderer, questionnaireDisplay);
 
             // 8. Save Scene & Configure Build Settings
@@ -2568,10 +2568,6 @@ namespace VRHeartbeatStudy.Editor
             receiver.beatLockedInRealMode = true;
             receiver.predictiveRealMode = true;
 
-            GameObject ambientGo = new GameObject("ForestAmbientAudio");
-            ambientGo.transform.SetParent(systems.transform);
-            ForestAmbientAudio ambientAudio = ambientGo.AddComponent<ForestAmbientAudio>();
-
             GameObject feedbackGo = new GameObject("HeartbeatFeedbackController");
             feedbackGo.transform.SetParent(systems.transform);
             AudioSource hbAudio = feedbackGo.AddComponent<AudioSource>();
@@ -2583,7 +2579,6 @@ namespace VRHeartbeatStudy.Editor
             feedback.fasterOffsetPercent = 0.20f;
             feedback.polarReceiver = receiver;
             feedback.heartbeatAudioSource = hbAudio;
-            feedback.forestAmbientAudio = ambientAudio;
             feedback.visualHeartRoot = visualHeartRoot;
             feedback.visualHeartRenderer = visualHeartRenderer;
 
@@ -2592,7 +2587,6 @@ namespace VRHeartbeatStudy.Editor
             StudyProtocolConfig protocol = protocolGo.AddComponent<StudyProtocolConfig>();
             protocol.feedbackController = feedback;
             protocol.environmentRig = envRig;
-            protocol.ambientAudio = ambientAudio;
             protocol.baselineDurationSec = 30f;
             protocol.feedbackDurationSec = 180f;
             protocol.epochDurationSec = 30f;
@@ -2614,7 +2608,6 @@ namespace VRHeartbeatStudy.Editor
             sessionManager.feedbackController = feedback;
             sessionManager.polarReceiver = receiver;
             sessionManager.environmentRig = envRig;
-            sessionManager.ambientAudio = ambientAudio;
             sessionManager.dataLogger = dataLogger;
             sessionManager.questionnaireDisplay = questionnaireDisplay;
             sessionManager.participantId = "P01";
