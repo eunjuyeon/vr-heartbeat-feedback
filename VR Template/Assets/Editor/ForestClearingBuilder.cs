@@ -2575,6 +2575,7 @@ namespace VRHeartbeatStudy.Editor
             receiver.manipulationPercentage = 0.20f;
             receiver.beatLockedInRealMode = true;
             receiver.predictiveRealMode = true;
+            receiver.predictionLeadMs = 25f;
 
             GameObject feedbackGo = new GameObject("HeartbeatFeedbackController");
             feedbackGo.transform.SetParent(systems.transform);

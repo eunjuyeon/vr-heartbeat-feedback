@@ -1028,6 +1028,25 @@ namespace VRHeartbeatStudy
             string batt = (polarReceiver != null && polarReceiver.BatteryPct >= 0) ? $"{polarReceiver.BatteryPct}%" : "-";
 
             GUILayout.Label($"<b>Sensor:</b> {source} | <b>HR:</b> {bpm} BPM | <b>RR:</b> {rr:F0} ms | <b>Contact:</b> {contact} | <b>Batt:</b> {batt}", _labelStyle);
+
+            if (udpOk)
+            {
+                string syncErr = float.IsNaN(polarReceiver.LastPredictionErrorMs)
+                    ? "-"
+                    : $"{polarReceiver.LastPredictionErrorMs:+0;-0;0} ms";
+                GUILayout.Label(
+                    $"<b>Sync Err:</b> {syncErr} | <b>Locked/Coast:</b> {polarReceiver.PredictedBeatCount}/{polarReceiver.CoastedBeatCount} | <b>Peak RR:</b> {polarReceiver.PeakRrMs:F0} ms",
+                    _labelStyle
+                );
+
+                if (polarReceiver.IsStrapSignalNoisy)
+                {
+                    GUILayout.Label(
+                        "<color=#FFA726><b>⚠ Unruhiges Polar-Signal (RR-Aussetzer) — Elektroden leicht anfeuchten!</b></color>",
+                        _labelStyle
+                    );
+                }
+            }
         }
 
         private void DrawSetupPanel()

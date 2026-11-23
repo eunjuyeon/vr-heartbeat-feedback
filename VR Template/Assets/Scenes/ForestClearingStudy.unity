@@ -649,8 +649,12 @@ MonoBehaviour:
   showStylizedHands: 1
   allowDesktopMouseLook: 1
   mouseSensitivity: 0.25
+  desktopDragYawMultiplier: 1.6
   keyboardTurnSpeed: 55
   desktopPitchLimit: 78
+  vrTurnMode: 1
+  vrSnapTurnAngle: 45
+  vrSmoothTurnSpeed: 65
   trackingOrigin: {fileID: 1590423233}
   headCamera: {fileID: 289164787}
   leftHandAnchor: {fileID: 1594130726}
@@ -2148,7 +2152,11 @@ MonoBehaviour:
   manipulationPercentage: 0.2
   beatLockedInRealMode: 1
   predictiveRealMode: 1
-  predictionLeadMs: 0
+  predictionLeadMs: 25
+  pllPhaseGain: 0.55
+  pllMaxSlewFraction: 0.18
+  pllMinBeatIntervalFraction: 0.78
+  pllMaxBeatIntervalFraction: 1.22
   isReceivingData: 0
   trueBpm: 0
   manipulatedBpm: 0
@@ -18835,6 +18843,10 @@ MonoBehaviour:
   headCamera: {fileID: 289164787}
   rightHandAnchor: {fileID: 756568643}
   leftHandAnchor: {fileID: 1594130726}
+  alignToGazeWhenShown: 1
+  boardDistanceMeters: 2.2
+  boardHeightOffset: 0.12
+  boardTiltDeg: 4
   boardRoot: {fileID: 0}
 --- !u!114 &1519572251
 MonoBehaviour:
