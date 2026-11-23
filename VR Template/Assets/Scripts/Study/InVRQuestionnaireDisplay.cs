@@ -90,6 +90,12 @@ namespace VRHeartbeatStudy
         public Transform rightHandAnchor;
         public Transform leftHandAnchor;
 
+        [Header("Gaze-Aligned Placement")]
+        public bool alignToGazeWhenShown = true;
+        public float boardDistanceMeters = 2.2f;
+        public float boardHeightOffset = 0.12f;
+        public float boardTiltDeg = 4f;
+
         /// <summary>
         /// Optional callback supplied by StudySessionManager to prevent mouse clicks on
         /// desktop IMGUI overlays from clicking through to the 3D board.
@@ -911,6 +917,12 @@ namespace VRHeartbeatStudy
             _hoveredCollider = null;
 
             bool showBoard = screen != BoardScreen.Hidden;
+            bool wasHidden = !_isVisible;
+            if (showBoard && wasHidden && alignToGazeWhenShown)
+            {
+                AlignBoardToHeadGaze();
+            }
+
             SetVisible(showBoard);
 
             if (_startMenuGroup != null) _startMenuGroup.SetActive(screen == BoardScreen.StartMenu);
@@ -918,6 +930,32 @@ namespace VRHeartbeatStudy
             if (_surveyGroup != null) _surveyGroup.SetActive(screen == BoardScreen.InterBlockSurvey);
             if (_exitConfirmGroup != null) _exitConfirmGroup.SetActive(screen == BoardScreen.ExitConfirm);
             if (_exitSummaryGroup != null) _exitSummaryGroup.SetActive(screen == BoardScreen.ExitSummary);
+        }
+
+        private void AlignBoardToHeadGaze()
+        {
+            ResolveFallbackReferences();
+            if (headCamera == null) return;
+
+            Vector3 flatFwd = Vector3.ProjectOnPlane(headCamera.transform.forward, Vector3.up);
+            if (flatFwd.sqrMagnitude < 0.0001f)
+            {
+                flatFwd = Vector3.ProjectOnPlane(headCamera.transform.up, Vector3.up);
+            }
+            if (flatFwd.sqrMagnitude < 0.0001f)
+            {
+                flatFwd = Vector3.forward;
+            }
+            flatFwd.Normalize();
+
+            Vector3 headPos = headCamera.transform.position;
+            float boardY = Mathf.Clamp(headPos.y + boardHeightOffset, 1.15f, 1.85f);
+            transform.position = new Vector3(
+                headPos.x + flatFwd.x * boardDistanceMeters,
+                boardY,
+                headPos.z + flatFwd.z * boardDistanceMeters
+            );
+            transform.rotation = Quaternion.LookRotation(flatFwd, Vector3.up) * Quaternion.Euler(boardTiltDeg, 0f, 0f);
         }
 
         // =====================================================================

@@ -62,6 +62,22 @@ namespace VRHeartbeatStudy.Editor
                 InvokeLifecycle(session, "Start");
 
                 // -----------------------------------------------------------------
+                // Rig 360° Full-Body Rotation & Gaze-Aligned Board Placement Check
+                // -----------------------------------------------------------------
+                rig.SetDesktopViewAngles(180f, 15f);
+                Assert(Mathf.Abs(Mathf.DeltaAngle(rig.transform.eulerAngles.y, 180f)) < 0.5f,
+                    $"Expected StudyPlayerRig root yaw=180 deg, got {rig.transform.eulerAngles.y}.");
+                Assert(Mathf.Abs(Mathf.DeltaAngle(rig.headCamera.transform.localEulerAngles.x, 15f)) < 0.5f,
+                    $"Expected headCamera local pitch=15 deg, got {rig.headCamera.transform.localEulerAngles.x}.");
+                board.Hide();
+                board.ShowStartMenu(session.runMode, session.participantId, "Aud_Real -> Aud_Fast", "Test");
+                Assert(board.transform.position.z < -1.5f,
+                    $"Expected gaze-aligned board in front of 180°-rotated rig (z < -1.5), got z={board.transform.position.z:F2}.");
+                rig.RecenterView();
+                board.Hide();
+                board.ShowStartMenu(session.runMode, session.participantId, "Aud_Real -> Aud_Fast", "Test");
+
+                // -----------------------------------------------------------------
                 // Scenario A: Full 2-Block Audio Test Run (Aud_Real -> Aud_Fast)
                 // -----------------------------------------------------------------
                 Assert(session.CurrentState == SessionState.Idle_Setup, "Expected Idle_Setup on Start.");
