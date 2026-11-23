@@ -224,6 +224,11 @@ namespace VRHeartbeatStudy.Editor
                 Assert(!logger.IsSessionOpen, "DataLogger must be closed after manual abort.");
                 AssertSessionFiles(session3Dir, "aborted_by_user", "AudioTestRun_Quick", 2, 0, "Aud_Real -> Aud_Fast");
 
+                // -----------------------------------------------------------------
+                // Scenario D: RR Artifact Filter Re-Anchor Without Lock-Out + Spike Rejection
+                // -----------------------------------------------------------------
+                VerifyArtifactFilterNoLockout(logger);
+
                 Debug.Log("VERIFY_PASS: All Audio Test Run, Interactive Survey & Exit Condition checks passed.");
             }
             finally
@@ -234,6 +239,74 @@ namespace VRHeartbeatStudy.Editor
                 InvokeLifecycle(board, "OnDestroy");
                 logger.overrideRootDirectory = string.Empty;
             }
+        }
+
+        private static void VerifyArtifactFilterNoLockout(StudyDataLogger logger)
+        {
+            Assert(
+                logger.StartSession("TEST_RR_FILTER", 0, PostureMode.Seated, 30f, 30f, 30f, 5f, "Lockout regression"),
+                "Failed to open TEST_RR_FILTER session.");
+            string sessionDir = logger.ActiveSessionDirectory;
+
+            var cond = new StudyConditionSpec(
+                0,
+                "Aud_Real",
+                "Audio Real",
+                FeedbackModality.Audio,
+                FeedbackSpeed.Real_Normal
+            );
+            logger.BeginEpoch(1, cond, "Baseline", 0, "T0_Baseline");
+
+            // Phase 1: 10 healthy beats around 700 ms (86 BPM)
+            for (int i = 0; i < 10; i++)
+            {
+                logger.RecordSyntheticRRInterval(700f + (i % 2 == 0 ? 8f : -8f), 86);
+            }
+
+            // Phase 2: Physiological deceleration to ~62 BPM (960-1060 ms) for 15 beats
+            float[] slowedRrs =
+            {
+                910f, 990f, 1040f, 1060f, 1020f,
+                980f, 960f, 1010f, 1030f, 995f,
+                975f, 1005f, 1025f, 985f, 970f
+            };
+            for (int i = 0; i < slowedRrs.Length; i++)
+            {
+                logger.RecordSyntheticRRInterval(slowedRrs[i], 62);
+            }
+
+            // Phase 3: Inject 3 dry-strap missed-beat spikes + 1 premature ectopic
+            float[] artifacts = { 1874f, 2800f, 3153f, 420f };
+            for (int i = 0; i < artifacts.Length; i++)
+            {
+                logger.RecordSyntheticRRInterval(artifacts[i], 63);
+            }
+
+            StudyDataLogger.EpochMetricsSummary summary = logger.FinalizeEpoch(30f);
+            logger.CloseSession("completed", "rr_filter_test");
+
+            Assert(summary.validEpoch, $"Expected TEST_RR_FILTER epoch valid, got validEpoch=false (nn={summary.nnCount}).");
+            Assert(summary.nnCount >= 22, $"Expected >= 22 accepted NN intervals without lockout, got {summary.nnCount}.");
+            Assert(summary.rejectedRrCount >= 4, $"Expected >= 4 rejected artifacts, got {summary.rejectedRrCount}.");
+
+            string rawCsv = Path.Combine(sessionDir, "rr_intervals_raw.csv");
+            Assert(File.Exists(rawCsv), $"Missing rr_intervals_raw.csv at {rawCsv}");
+            string[] lines = File.ReadAllLines(rawCsv);
+            int artifactRowsFound = 0;
+            string[] expectedTokens = { ",1874.00,", ",2800.00,", ",3153.00,", ",420.00," };
+            foreach (string line in lines)
+            {
+                foreach (string token in expectedTokens)
+                {
+                    if (line.Contains(token))
+                    {
+                        artifactRowsFound++;
+                        Assert(!line.Contains(token + "true,"),
+                            $"Artifact row must NOT be accepted as NN: {line}");
+                    }
+                }
+            }
+            Assert(artifactRowsFound == 4, $"Expected 4 logged artifact rows, found {artifactRowsFound}.");
         }
 
         private static void FeedSyntheticRrBatch(StudyDataLogger logger, float nominalRrMs, int bpm, int count)

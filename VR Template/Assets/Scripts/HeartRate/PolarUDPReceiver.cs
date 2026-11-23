@@ -563,7 +563,7 @@ namespace VRHeartbeatStudy
         private void Update()
         {
             double now = Time.unscaledTimeAsDouble;
-            float dt = Time.unscaledDeltaTime;
+            float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.1f);
             _stopwatchToUnityOffset = now - _arrivalClock.Elapsed.TotalSeconds;
 
             while (_packetQueue.TryDequeue(out ReceivedPacket received))
@@ -658,6 +658,7 @@ namespace VRHeartbeatStudy
 
         private void StepBeatScheduler(double now, float dt)
         {
+            dt = Mathf.Clamp(dt, 0f, 0.1f);
             if (_lastSchedulerMode != manipulationMode)
             {
                 _lastSchedulerMode = manipulationMode;
@@ -691,8 +692,12 @@ namespace VRHeartbeatStudy
             _beatTimer += dt;
             if (_beatTimer >= targetIntervalSec)
             {
-                _beatTimer -= targetIntervalSec;
-                TriggerHeartbeat(now, resetTimer: false);
+                // Never retain more than half a beat of carry-over, preventing rapid-fire bursts after stalls/pauses.
+                _beatTimer = Mathf.Min(_beatTimer - targetIntervalSec, targetIntervalSec * 0.5f);
+                if (now - _lastBeatTriggerTime >= targetIntervalSec * 0.5f)
+                {
+                    TriggerHeartbeat(now, resetTimer: false);
+                }
             }
         }
 

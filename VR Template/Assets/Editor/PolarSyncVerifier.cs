@@ -22,6 +22,8 @@ namespace VRHeartbeatStudy.Editor
             public int[] DropEcgFrameIndices;
             public HashSet<int> ZeroEcgBeatIndices;
             public Dictionary<int, float> CorruptedGattRrBySec;
+            public double PauseAtSec;
+            public double PauseDurationSec;
             public int Seed;
         }
 
@@ -48,7 +50,8 @@ namespace VRHeartbeatStudy.Editor
                 RunProfile2_DryStrapDropoutsAndGattSpikes(),
                 RunProfile3_HrRamp(),
                 RunProfile4_HeavyBleJitterAndPacketLoss(),
-                RunProfile5_FasterPlus20WithGattArtifact()
+                RunProfile5_FasterPlus20WithGattArtifact(),
+                RunProfile6_FasterPauseResumeNoBurst()
             };
 
             Debug.Log("=== Polar H10 Soft-Lock PLL Sync Stress-Test Summary ===");
@@ -60,7 +63,7 @@ namespace VRHeartbeatStudy.Editor
                     $"|err|_mean={r.MeanAbsPhaseErrMs:F1}ms |err|_p95={r.P95AbsPhaseErrMs:F1}ms"
                 );
             }
-            Debug.Log("SYNC_VERIFY_PASS: All 5 Polar H10 sync stress-test profiles passed with 0 dropouts and 0 double-beats.");
+            Debug.Log("SYNC_VERIFY_PASS: All 6 Polar H10 sync stress-test profiles passed with 0 dropouts and 0 double-beats.");
         }
 
         private static SimResult RunProfile1_CleanResting()
@@ -185,6 +188,30 @@ namespace VRHeartbeatStudy.Editor
             Assert(r.DoubleBeats == 0, $"{cfg.Name}: expected 0 double beats, got {r.DoubleBeats}");
             Assert(r.MeanEmittedBpm >= 75f && r.MeanEmittedBpm <= 81f,
                 $"{cfg.Name}: expected Faster(+20%) BPM in [75, 81], got {r.MeanEmittedBpm:F1}");
+            return r;
+        }
+
+        private static SimResult RunProfile6_FasterPauseResumeNoBurst()
+        {
+            var cfg = new SimConfig
+            {
+                Name = "6_Faster_PauseResume_NoBurst",
+                Mode = HeartRateManipulationMode.Faster,
+                BpmAtTime = _ => 70f,
+                RsaAmplitudeMs = 15f,
+                BaseBleTransportDelaySec = 0.020f,
+                MaxJitterSec = 0.020f,
+                PauseAtSec = 12.0,
+                PauseDurationSec = 5.0,
+                Seed = 606
+            };
+            SimResult r = Simulate30Seconds(cfg);
+            float expectedIntervalMs = 60000f / (70f * 1.20f);
+            Assert(r.EmittedBeats >= 20, $"{cfg.Name}: expected >= 20 active beats around pause, got {r.EmittedBeats}");
+            Assert(r.Dropouts == 0, $"{cfg.Name}: expected 0 dropouts, got {r.Dropouts}");
+            Assert(r.DoubleBeats == 0, $"{cfg.Name}: expected 0 double beats after resume, got {r.DoubleBeats}");
+            Assert(r.MinDtMs >= 0.72f * expectedIntervalMs,
+                $"{cfg.Name}: minDt {r.MinDtMs:F1}ms < 0.72*{expectedIntervalMs:F1}ms (burst detected)");
             return r;
         }
 
@@ -334,15 +361,24 @@ namespace VRHeartbeatStudy.Editor
             try
             {
                 int pktCursor = 0;
+                bool pauseApplied = false;
                 for (double t = 0.0; t <= durationSec; t += frameStep)
                 {
+                    double stepDt = frameStep;
+                    if (cfg.PauseDurationSec > 0.0 && !pauseApplied && t >= cfg.PauseAtSec)
+                    {
+                        pauseApplied = true;
+                        t += cfg.PauseDurationSec;
+                        stepDt = cfg.PauseDurationSec;
+                    }
+
                     currentNow = t;
                     while (pktCursor < packetSchedule.Count && packetSchedule[pktCursor].DeliverTime <= t)
                     {
                         ScheduledPacket sp = packetSchedule[pktCursor++];
                         receiver.ProcessTestPacket(sp.Packet, sp.DeliverTime, t);
                     }
-                    receiver.StepTestScheduler(t, (float)frameStep);
+                    receiver.StepTestScheduler(t, (float)stepDt);
                 }
             }
             finally
@@ -368,6 +404,14 @@ namespace VRHeartbeatStudy.Editor
             for (int i = 1; i < stableEmitted.Count; i++)
             {
                 double dt = stableEmitted[i] - stableEmitted[i - 1];
+                bool spansPause = cfg.PauseDurationSec > 0.0 &&
+                    stableEmitted[i - 1] <= cfg.PauseAtSec + 0.05 &&
+                    stableEmitted[i] >= cfg.PauseAtSec + cfg.PauseDurationSec - 0.05;
+                if (spansPause)
+                {
+                    continue;
+                }
+
                 dts.Add(dt);
                 float dtMs = (float)(dt * 1000.0);
                 if (dtMs < minDtMs) minDtMs = dtMs;

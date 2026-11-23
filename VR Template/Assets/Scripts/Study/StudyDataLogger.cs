@@ -122,6 +122,8 @@ namespace VRHeartbeatStudy
         private readonly List<int> _epochPacketBpms = new List<int>(64);
         private readonly List<float> _epochPresentedBpms = new List<float>(128);
         private readonly List<float> _recentValidRrHistory = new List<float>(32);
+        private readonly List<float> _pendingShiftRr = new List<float>(4);
+        private const int RecentValidRrWindowSize = 7;
         private int _epochRejectedRr;
         private int _epochContactOkCount;
         private int _epochTotalPacketCount;
@@ -178,6 +180,7 @@ namespace VRHeartbeatStudy
             ActiveSessionDirectory = folder;
 
             _recentValidRrHistory.Clear();
+            _pendingShiftRr.Clear();
             ClearEpochAccumulators();
             _hasBaselineForTrial = false;
 
@@ -257,6 +260,8 @@ namespace VRHeartbeatStudy
                 _baselineHrBpm = 0f;
                 _baselineRmssdMs = 0f;
                 _baselineSdnnMs = 0f;
+                _recentValidRrHistory.Clear();
+                _pendingShiftRr.Clear();
             }
 
             ClearEpochAccumulators();
@@ -473,13 +478,23 @@ namespace VRHeartbeatStudy
         private void RecordSingleRR(float rrMs, int seq, int reportedBpm, bool contactOk, bool simulated)
         {
             bool physValid = rrMs >= 300f && rrMs <= 2000f;
+            float bpmRr = (reportedBpm >= 35 && reportedBpm <= 210) ? (60000f / reportedBpm) : 0f;
+            bool bpmPlausible = (bpmRr <= 0f) || (rrMs >= 0.55f * bpmRr && rrMs <= 1.55f * bpmRr);
+
             bool artifactValid = true;
-            if (physValid && _recentValidRrHistory.Count >= 3)
+            if (physValid)
             {
-                float med = ComputeMedian(_recentValidRrHistory);
-                if (med > 0f && Mathf.Abs(rrMs - med) / med > artifactDeviationThreshold)
+                if (!bpmPlausible)
                 {
                     artifactValid = false;
+                }
+                else if (_recentValidRrHistory.Count >= 3)
+                {
+                    float med = ComputeMedian(_recentValidRrHistory);
+                    float last = _recentValidRrHistory[_recentValidRrHistory.Count - 1];
+                    bool matchesMed = med <= 0f || (Mathf.Abs(rrMs - med) / med <= artifactDeviationThreshold);
+                    bool smoothLast = last <= 0f || (Mathf.Abs(rrMs - last) / last <= artifactDeviationThreshold);
+                    artifactValid = matchesMed || smoothLast;
                 }
             }
 
@@ -488,14 +503,45 @@ namespace VRHeartbeatStudy
             {
                 _epochRrMs.Add(rrMs);
                 _recentValidRrHistory.Add(rrMs);
-                if (_recentValidRrHistory.Count > 15)
+                if (_recentValidRrHistory.Count > RecentValidRrWindowSize)
                 {
                     _recentValidRrHistory.RemoveAt(0);
                 }
+                _pendingShiftRr.Clear();
             }
             else
             {
-                _epochRejectedRr++;
+                if (physValid && bpmPlausible)
+                {
+                    if (_pendingShiftRr.Count == 0 ||
+                        Mathf.Abs(rrMs - _pendingShiftRr[_pendingShiftRr.Count - 1]) / _pendingShiftRr[_pendingShiftRr.Count - 1] <= 0.20f)
+                    {
+                        _pendingShiftRr.Add(rrMs);
+                    }
+                    else
+                    {
+                        _pendingShiftRr.Clear();
+                        _pendingShiftRr.Add(rrMs);
+                    }
+
+                    if (_pendingShiftRr.Count >= 3)
+                    {
+                        _recentValidRrHistory.Clear();
+                        _recentValidRrHistory.AddRange(_pendingShiftRr);
+                        _pendingShiftRr.Clear();
+                        accepted = true;
+                        _epochRrMs.Add(rrMs);
+                    }
+                }
+                else
+                {
+                    _pendingShiftRr.Clear();
+                }
+
+                if (!accepted)
+                {
+                    _epochRejectedRr++;
+                }
             }
 
             if (_rrWriter != null)
