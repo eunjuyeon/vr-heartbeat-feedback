@@ -42,6 +42,16 @@ namespace VRHeartbeatStudy
         [Range(0f, 1f)]
         public float audioVolume = 0.85f;
 
+        public string[] AvailableHeartbeatClipPaths { get; } =
+        {
+            "Audio/Heartbeats/Heartbeat_1_Internal_Deep",
+            "Audio/Heartbeats/Heartbeat_2_Stethoscope_Real",
+            "Audio/Heartbeats/Heartbeat_3_SubThump_Multimodal"
+        };
+
+        public int SelectedClipIndex { get; private set; }
+        public float LastBeatUnityTime { get; private set; } = -10f;
+
         [Header("Visual HUD Pulse Settings")]
         public float visualBaseScale = 0.105f;
         public float visualPulseMultiplier = 1.38f;
@@ -97,14 +107,40 @@ namespace VRHeartbeatStudy
                 heartbeatAudioSource.spatialBlend = 0f;
             }
 
+            LoadHeartbeatClip(heartbeatClipResourcePath);
+
+            SyncConditionState(force: true);
+            ApplyVisualPulse(0f);
+        }
+
+        private void LoadHeartbeatClip(string resourcePath)
+        {
+            if (!string.IsNullOrEmpty(resourcePath))
+            {
+                heartbeatClipResourcePath = resourcePath;
+            }
+            for (int i = 0; i < AvailableHeartbeatClipPaths.Length; i++)
+            {
+                if (string.Equals(AvailableHeartbeatClipPaths[i], heartbeatClipResourcePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    SelectedClipIndex = i;
+                    break;
+                }
+            }
+
             _heartbeatClip = Resources.Load<AudioClip>(heartbeatClipResourcePath);
             if (_heartbeatClip == null)
             {
                 _heartbeatClip = CreateFallbackLubDubClip();
             }
+        }
 
-            SyncConditionState(force: true);
-            ApplyVisualPulse(0f);
+        public void SelectHeartbeatClip(int index)
+        {
+            if (AvailableHeartbeatClipPaths == null || AvailableHeartbeatClipPaths.Length == 0) return;
+            int clamped = ((index % AvailableHeartbeatClipPaths.Length) + AvailableHeartbeatClipPaths.Length) % AvailableHeartbeatClipPaths.Length;
+            SelectedClipIndex = clamped;
+            LoadHeartbeatClip(AvailableHeartbeatClipPaths[clamped]);
         }
 
         private void OnEnable()
@@ -203,6 +239,11 @@ namespace VRHeartbeatStudy
 
         public void OnHeartbeat(float manipulatedBpm)
         {
+            if (activeModality != FeedbackModality.None_Baseline)
+            {
+                LastBeatUnityTime = Time.unscaledTime;
+            }
+
             bool usingSim = useSimulatedFallbackWhenNoUDP && (polarReceiver == null || !polarReceiver.IsReceivingData);
             float trueBpm = (!usingSim && polarReceiver != null && polarReceiver.TrueBpm > 0)
                 ? polarReceiver.TrueBpm

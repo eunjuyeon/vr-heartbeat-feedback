@@ -400,7 +400,7 @@ namespace VRHeartbeatStudy.Editor
             GameObject rigGo = BuildStudyPlayerRig(leftHandMesh, rightHandMesh, torsoMesh, avatarSkinMat, avatarClothMat, heartHudMat, out StudyEnvironmentRig envRig, out Transform visualHeartRoot, out Renderer visualHeartRenderer);
 
             // 6. Study Anchors (Spawn, Future Gaze Task Zone, Post-Condition VR Questionnaire Board)
-            BuildStudyAnchors(qPanelMat, qAccentMat, out InVRQuestionnaireDisplay questionnaireDisplay);
+            BuildStudyAnchors(qPanelMat, qAccentMat, envRig, out InVRQuestionnaireDisplay questionnaireDisplay);
 
             // 7. Study Systems (Polar Receiver, Feedback Controller, Protocol Config, Session Manager, Data Logger)
             BuildStudySystems(envRig, visualHeartRoot, visualHeartRenderer, questionnaireDisplay);
@@ -2523,6 +2523,7 @@ namespace VRHeartbeatStudy.Editor
         private static void BuildStudyAnchors(
             Material qPanelMat,
             Material qAccentMat,
+            StudyEnvironmentRig envRig,
             out InVRQuestionnaireDisplay questionnaireDisplay)
         {
             GameObject anchors = new GameObject("StudyAnchors");
@@ -2547,8 +2548,10 @@ namespace VRHeartbeatStudy.Editor
             questionnaireDisplay = surveyAnchor.AddComponent<InVRQuestionnaireDisplay>();
             questionnaireDisplay.panelBackgroundMaterial = qPanelMat;
             questionnaireDisplay.panelAccentMaterial = qAccentMat;
-            questionnaireDisplay.BuildBoardHierarchy();
-            questionnaireDisplay.SetVisible(false);
+            questionnaireDisplay.headCamera = envRig != null ? envRig.headCamera : null;
+            questionnaireDisplay.rightHandAnchor = envRig != null ? envRig.rightHandAnchor : null;
+            questionnaireDisplay.leftHandAnchor = envRig != null ? envRig.leftHandAnchor : null;
+            surveyGizmo.questionnaireSize = questionnaireDisplay.panelSize;
         }
 
         private static void BuildStudySystems(
@@ -2558,6 +2561,11 @@ namespace VRHeartbeatStudy.Editor
             InVRQuestionnaireDisplay questionnaireDisplay)
         {
             GameObject systems = new GameObject("StudySystems");
+
+            if (envRig != null)
+            {
+                envRig.questionnaireDisplay = questionnaireDisplay;
+            }
 
             GameObject receiverGo = new GameObject("PolarUDPReceiver");
             receiverGo.transform.SetParent(systems.transform);
@@ -2581,6 +2589,7 @@ namespace VRHeartbeatStudy.Editor
             feedback.heartbeatAudioSource = hbAudio;
             feedback.visualHeartRoot = visualHeartRoot;
             feedback.visualHeartRenderer = visualHeartRenderer;
+            feedback.useSimulatedFallbackWhenNoUDP = true;
 
             GameObject protocolGo = new GameObject("StudyProtocolConfig");
             protocolGo.transform.SetParent(systems.transform);
@@ -2610,8 +2619,11 @@ namespace VRHeartbeatStudy.Editor
             sessionManager.environmentRig = envRig;
             sessionManager.dataLogger = dataLogger;
             sessionManager.questionnaireDisplay = questionnaireDisplay;
+            sessionManager.runMode = StudyRunMode.AudioTestRun_Quick;
             sessionManager.participantId = "P01";
             sessionManager.autoAssignRowFromParticipantId = true;
+            sessionManager.autoEnableSimFallbackInTestRun = true;
+            sessionManager.fmsSafetyAbortThreshold = 12;
             sessionManager.showExperimenterConsole = false;
         }
     }

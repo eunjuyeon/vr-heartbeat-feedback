@@ -68,10 +68,14 @@
     - `StudyPlayerRig` / `StudyEnvironmentRig` (first-person torso & stylized hands with closed wrists/forearms, seated/standing posture support, `UnityEngine.XR` head & Touch Plus controller tracking + desktop preview controls).
     - `StudyAnchors`: `PlayerSpawnPoint`, `FutureTask_GazeZone` (reserved clear forward arc at `6.0 m`, $\pm 38^\circ$, Editor-only gizmos — fixation task not yet implemented), and `Questionnaire_UIAnchor` (`2.2 m` eye level).
     - `StudySystems`: `PolarUDPReceiver` (port `5005`), `HeartbeatFeedbackController` (Visual HUD / Audio / Dual-Pulse Haptic + Real `0%` / Faster `+20%`), `StudyProtocolConfig` (`30 s` baseline + `180 s` stimulus in `30 s` ANOVA epochs + `60 s` washout), `StudySessionManager`, `StudyDataLogger`, and `InVRQuestionnaireDisplay`.
-  - **Realism & Data Collection Branch (`feature/realistic-clearing-and-data-collection`):**
+  - **Environment & Realism Baseline Branch (`environment`, formerly `feature/realistic-clearing-and-data-collection`):**
     - Procedural normal maps (`MeadowDetail_Normal.png`, `BirchBark_Normal.png`, `PineBark_Normal.png`, `MossyRock_Normal.png`) + dual-frequency ground tiling (`VRStudy_VertexColorGround.shader`), botanical alpha-cutout canopies (`BirchLeafSprig.png`, `OakLeafSprig.png`, `PineNeedleBough.png` with `VRStudy_RealisticFoliageCutout.shader` & `addshadow`), and `CloudPuffCluster.png` cumulus clouds.
     - Multi-participant orchestration & logging (`WilliamsLatinSquare.cs`, `StudySessionManager.cs`, `StudyDataLogger.cs`, `InVRQuestionnaireDisplay.cs`) writing crash-safe per-session folders (`epochs_anova.csv`, `subjective_responses.csv`, `rr_intervals_raw.csv`, `feedback_events.csv`, BOM-free `session_metadata.json`).
     - Python audit & merge tool (`analysis/merge_and_check_study_data.py`) and guides (`docs/STUDY_DATA_COLLECTION_GUIDE.md`, `docs/VR_REALISM_AND_QUEST3S_GUIDE.md`).
+  - **Audio Test Run & Inter-Block Survey Branch (`feature/audio-test-run-survey`, branched from `environment`):**
+    - Adds `StudyRunMode` (`AudioTestRun_Quick` default for 2-block Audio walkthroughs, `AudioTestRun_RealTime`, `FullStudy_3x2`) while keeping full $3 \times 2$ Williams Latin Square intact.
+    - Refactors `InVRQuestionnaireDisplay.cs` into an interactive 5-screen world-space board (`StartMenu`, `BetweenBlocksReady`, `InterBlockSurvey`, `ExitConfirm`, `ExitSummary`) operable via Desktop mouse/keyboard and VR laser/thumbstick with bidirectional Experimenter Console sync and blind presentation.
+    - Implements explicit Exit Conditions (normal completion with debrief summary, FMS safety threshold abort `>= 12`, and pause/resume/abort via `Esc`, VR Menu/B, or board buttons).
   - **Polar H10 Connection Architecture:** Mac Python BLE Bridge (`bleak` / CoreBluetooth) streaming low-latency JSON packets via UDP (`5005`) to Unity (`polar-ble-bridge/polar_udp_bridge.py` & `VR Template/Assets/Scripts/HeartRate/PolarUDPReceiver.cs`).
 
 ---

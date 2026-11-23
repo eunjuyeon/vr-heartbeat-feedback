@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 EXPECTED_CONDITIONS = {"Vis_Real", "Vis_Fast", "Aud_Real", "Aud_Fast", "Hap_Real", "Hap_Fast"}
+AUDIO_TEST_CONDITIONS = {"Aud_Real", "Aud_Fast"}
 
 
 def parse_bool(val: str) -> bool:
@@ -65,7 +66,10 @@ def audit_and_merge(study_data_dir: Path, out_dir: Path) -> int:
 
         pid = meta.get("participant_id", sdir.name)
         ls_row = int(meta.get("latin_square_row", -1))
+        run_mode = meta.get("run_mode", "FullStudy_3x2")
         status = meta.get("status", "unknown")
+        expected_conds = AUDIO_TEST_CONDITIONS if str(run_mode).startswith("AudioTestRun") else EXPECTED_CONDITIONS
+        expected_count = int(meta.get("planned_trials", len(expected_conds)))
         latin_row_counts[ls_row] += 1
 
         if not epochs_path.exists() or not subj_path.exists():
@@ -110,11 +114,11 @@ def audit_and_merge(study_data_dir: Path, out_dir: Path) -> int:
             parse_float(row["perceived_minus_actual_bpm"], "perceived_minus_actual_bpm", subj_path, idx)
             merged_subjective.append(row)
 
-        missing_conds = sorted(EXPECTED_CONDITIONS - seen_conds_ep)
+        missing_conds = sorted(expected_conds - seen_conds_ep)
         print(
-            f"- {sdir.name} | PID={pid} | Row={ls_row + 1} | Status={status} | "
+            f"- {sdir.name} | PID={pid} | Mode={run_mode} | Row={ls_row + 1} | Status={status} | "
             f"Epochs={len(ep_rows)} (invalid={invalid_epochs}, sim={sim_epochs}) | "
-            f"Subj={len(sj_rows)} | Conds={len(seen_conds_sj)}/6"
+            f"Subj={len(sj_rows)} | Conds={len(seen_conds_sj)}/{expected_count}"
         )
         if missing_conds:
             issues.append(f"{sdir.name}: Incomplete conditions (missing: {', '.join(missing_conds)})")

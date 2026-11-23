@@ -94,13 +94,32 @@ namespace VRHeartbeatStudy
             return sequence;
         }
 
+        /// <summary>
+        /// Returns a 2-block Audio-only sequence (Aud_Real & Aud_Fast), counterbalanced by row parity.
+        /// </summary>
+        public static StudyConditionSpec[] GetAudioOnlySequence(int rowIndex)
+        {
+            bool normalFirst = (((rowIndex % 2) + 2) % 2) == 0;
+            return normalFirst
+                ? new[] { CanonicalConditions[2], CanonicalConditions[3] }
+                : new[] { CanonicalConditions[3], CanonicalConditions[2] };
+        }
+
         public static string FormatSequenceSummary(int rowIndex)
         {
-            StudyConditionSpec[] seq = GetSequenceForRow(rowIndex);
-            string[] codes = new string[seq.Length];
-            for (int i = 0; i < seq.Length; i++)
+            return FormatSequenceSummary(GetSequenceForRow(rowIndex));
+        }
+
+        public static string FormatSequenceSummary(StudyConditionSpec[] sequence)
+        {
+            if (sequence == null || sequence.Length == 0)
             {
-                codes[i] = seq[i].ConditionCode;
+                return string.Empty;
+            }
+            string[] codes = new string[sequence.Length];
+            for (int i = 0; i < sequence.Length; i++)
+            {
+                codes[i] = sequence[i].ConditionCode;
             }
             return string.Join(" -> ", codes);
         }

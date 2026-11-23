@@ -66,10 +66,13 @@ namespace VRHeartbeatStudy
         {
             public string participant_id;
             public int latin_square_row;
+            public string run_mode;
+            public int planned_trials;
             public string condition_order;
             public string started_utc_iso;
             public string ended_utc_iso;
             public string status;
+            public string exit_reason;
             public string posture_mode;
             public float baseline_duration_s;
             public float feedback_duration_s;
@@ -84,6 +87,8 @@ namespace VRHeartbeatStudy
         [Header("Export Path & Validity Settings")]
         [Tooltip("When running inside the Unity Editor, writes to <ProjectRoot>/StudyData/ instead of persistentDataPath.")]
         public bool saveInsideProjectInEditor = true;
+        [HideInInspector]
+        public string overrideRootDirectory = string.Empty;
 
         [Tooltip("Minimum accepted NN intervals required in a full 30 s epoch (scales proportionally for shorter test epochs).")]
         public int minValidNnFor30s = 15;
@@ -130,6 +135,10 @@ namespace VRHeartbeatStudy
 
         public string GetStudyDataRootPath()
         {
+            if (!string.IsNullOrWhiteSpace(overrideRootDirectory))
+            {
+                return Path.GetFullPath(overrideRootDirectory);
+            }
 #if UNITY_EDITOR
             if (saveInsideProjectInEditor)
             {
@@ -147,9 +156,12 @@ namespace VRHeartbeatStudy
             float feedbackSec,
             float epochSec,
             float washoutSec,
-            string sessionNotes)
+            string sessionNotes,
+            string runModeName = "FullStudy_3x2",
+            int plannedTrials = 6,
+            string customConditionOrder = null)
         {
-            CloseSession("interrupted_by_new_session");
+            CloseSession("interrupted_by_new_session", "new_session_started");
 
             string safeId = SanitizeFileSegment(string.IsNullOrWhiteSpace(participantId) ? "P01" : participantId.Trim());
             string stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
@@ -169,14 +181,21 @@ namespace VRHeartbeatStudy
             ClearEpochAccumulators();
             _hasBaselineForTrial = false;
 
+            string orderSummary = !string.IsNullOrWhiteSpace(customConditionOrder)
+                ? customConditionOrder
+                : WilliamsLatinSquare.FormatSequenceSummary(latinSquareRow);
+
             _metadata = new SessionMetadata
             {
                 participant_id = safeId,
                 latin_square_row = latinSquareRow,
-                condition_order = WilliamsLatinSquare.FormatSequenceSummary(latinSquareRow),
+                run_mode = string.IsNullOrWhiteSpace(runModeName) ? "FullStudy_3x2" : runModeName,
+                planned_trials = Mathf.Max(1, plannedTrials),
+                condition_order = orderSummary,
                 started_utc_iso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                 ended_utc_iso = string.Empty,
                 status = "in_progress",
+                exit_reason = string.Empty,
                 posture_mode = postureMode.ToString(),
                 baseline_duration_s = baselineSec,
                 feedback_duration_s = feedbackSec,
@@ -421,13 +440,14 @@ namespace VRHeartbeatStudy
             rmssdMs = s.rmssdMs;
         }
 
-        public void CloseSession(string finalStatus = "completed")
+        public void CloseSession(string finalStatus = "completed", string exitReason = "")
         {
             if (!IsSessionOpen) return;
 
             if (_metadata != null)
             {
                 _metadata.status = finalStatus;
+                _metadata.exit_reason = exitReason ?? string.Empty;
                 _metadata.ended_utc_iso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
                 WriteMetadataFile();
             }
@@ -442,12 +462,12 @@ namespace VRHeartbeatStudy
 
         private void OnDisable()
         {
-            if (IsSessionOpen) CloseSession("closed_on_disable");
+            if (IsSessionOpen) CloseSession("closed_on_disable", "component_disabled");
         }
 
         private void OnApplicationQuit()
         {
-            if (IsSessionOpen) CloseSession("closed_on_quit");
+            if (IsSessionOpen) CloseSession("closed_on_quit", "application_quit");
         }
 
         private void RecordSingleRR(float rrMs, int seq, int reportedBpm, bool contactOk, bool simulated)

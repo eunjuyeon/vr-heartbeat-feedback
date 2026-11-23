@@ -24,16 +24,16 @@ namespace VRHeartbeatStudy
         public StudyEnvironmentRig environmentRig;
 
         [Header("ANOVA Timeline Settings (Seconds)")]
-        [Range(10f, 90f)]
+        [Range(5f, 90f)]
         public float baselineDurationSec = 30f;
 
-        [Range(60f, 300f)]
+        [Range(10f, 300f)]
         public float feedbackDurationSec = 180f;
 
-        [Range(10f, 60f)]
+        [Range(5f, 60f)]
         public float epochDurationSec = 30f;
 
-        [Range(10f, 120f)]
+        [Range(5f, 120f)]
         public float washoutDurationSec = 60f;
 
         [Header("Experimenter Desktop Overlay (Toggle with Tab or H)")]

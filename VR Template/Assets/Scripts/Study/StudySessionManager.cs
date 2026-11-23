@@ -1,9 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.XR;
 
 namespace VRHeartbeatStudy
 {
+    public enum StudyRunMode
+    {
+        AudioTestRun_Quick = 0,
+        AudioTestRun_RealTime = 1,
+        FullStudy_3x2 = 2
+    }
+
     public enum SessionState
     {
         Idle_Setup = 0,
@@ -11,16 +20,37 @@ namespace VRHeartbeatStudy
         Running_Feedback = 2,
         Questionnaire_Washout = 3,
         BetweenTrials_Ready = 4,
-        Session_Completed = 5
+        Session_Completed = 5,
+        Session_Aborted = 6
     }
 
     /// <summary>
-    /// End-to-end multi-participant orchestrator for the 3x2 within-subjects + 30 s epoch ANOVA design.
-    /// Manages Williams Latin Square counterbalancing, per-epoch HRV window logging,
-    /// mirrored in-VR questionnaire & washout timing, and the Desktop Experimenter Console (Tab / H).
+    /// End-to-end multi-participant orchestrator supporting the Audio-only Test Run (Quick & Real-Time)
+    /// as well as the full 3x2 within-subjects + 30 s epoch ANOVA design.
+    /// Manages condition sequences, window-bounded epoch logging, interactive world-space boards,
+    /// safe exit conditions (completion, FMS safety stop, manual abort), and Desktop Experimenter Console.
     /// </summary>
     public class StudySessionManager : MonoBehaviour
     {
+        private enum PendingExitContext
+        {
+            None = 0,
+            ManualAbort = 1,
+            FmsSafetyAfterSurvey = 2
+        }
+
+        private struct TrialDebriefRecord
+        {
+            public int TrialNumber;
+            public StudyConditionSpec Condition;
+            public float ActualMeanHr;
+            public float PresentedMeanHr;
+            public int PerceivedHr;
+            public bool MatchedReal;
+            public bool DiscriminationCorrect;
+            public int FmsSickness;
+        }
+
         [Header("Study References")]
         public StudyProtocolConfig protocolConfig;
         public HeartbeatFeedbackController feedbackController;
@@ -30,19 +60,39 @@ namespace VRHeartbeatStudy
         public InVRQuestionnaireDisplay questionnaireDisplay;
 
         [Header("Participant & Protocol Configuration")]
+        public StudyRunMode runMode = StudyRunMode.AudioTestRun_Quick;
         public string participantId = "P01";
         [Range(0, 5)]
         public int latinSquareRow = 0;
         public bool autoAssignRowFromParticipantId = true;
         public string sessionNotes = string.Empty;
 
+        [Header("Audio Test Run (Quick) Durations (Seconds)")]
+        [Range(5f, 60f)]
+        public float quickBaselineDurationSec = 10f;
+        [Range(10f, 180f)]
+        public float quickFeedbackDurationSec = 30f;
+        [Range(5f, 30f)]
+        public float quickEpochDurationSec = 10f;
+        [Range(5f, 60f)]
+        public float quickWashoutDurationSec = 15f;
+
+        [Header("Safety & Flow Controls")]
+        public bool autoEnableSimFallbackInTestRun = true;
+        [Range(5, 20)]
+        public int fmsSafetyAbortThreshold = 12;
+        public bool requireWashoutCompleteInFullStudy = false;
+        public bool showDesktopTestStatusBar = true;
+
         [Header("Experimenter Desktop Console (Toggle Tab or H)")]
         public bool showExperimenterConsole = false;
 
         public SessionState CurrentState { get; private set; } = SessionState.Idle_Setup;
-        public int CurrentTrialIndex { get; private set; } // 0-based (0..5)
+        public int CurrentTrialIndex { get; private set; }
         public int CurrentEpochIndex { get; private set; } = -1;
         public float PhaseElapsedSec { get; private set; }
+        public bool IsExitConfirmationOpen => _isExitConfirmOpen;
+        public int PlannedTrialCount => _trialSequence != null ? _trialSequence.Length : GetPlannedCountForMode(runMode);
 
         public event Action<SessionState> OnSessionStateChanged;
         public event Action<int, StudyConditionSpec> OnTrialStarted;
@@ -50,6 +100,8 @@ namespace VRHeartbeatStudy
 
         private StudyConditionSpec[] _trialSequence;
         private StudyDataLogger.SubjectiveTrialResponse _draftResponse = StudyDataLogger.SubjectiveTrialResponse.CreateDefault();
+        private readonly List<TrialDebriefRecord> _debriefRecords = new List<TrialDebriefRecord>();
+
         private float _simRrTimer;
         private float _simPhaseCounter;
         private double _trialFeedbackTrueHrSum;
@@ -59,17 +111,66 @@ namespace VRHeartbeatStudy
         private float _lastTrialActualHr;
         private float _lastTrialPresentedHr;
 
+        private bool _isExitConfirmOpen;
+        private PendingExitContext _pendingExitContext = PendingExitContext.None;
+        private int _lastSubmittedFms;
+        private string _lastExitSummaryStatus = "Abgeschlossen";
+        private bool _wasMenuButtonPressed;
+
+        private Rect _consoleGuiRect;
+        private Rect _statusBarGuiRect;
+        private bool _consoleGuiVisibleThisFrame;
+        private bool _statusBarGuiVisibleThisFrame;
+
         private GUIStyle _boxStyle;
         private GUIStyle _labelStyle;
         private GUIStyle _headerStyle;
 
-        private float BaselineDurationSec => protocolConfig != null ? protocolConfig.baselineDurationSec : 30f;
-        private float FeedbackDurationSec => protocolConfig != null ? protocolConfig.feedbackDurationSec : 180f;
-        private float EpochDurationSec => protocolConfig != null ? protocolConfig.epochDurationSec : 30f;
-        private float WashoutDurationSec => protocolConfig != null ? protocolConfig.washoutDurationSec : 60f;
-        private int TotalFeedbackEpochs => Mathf.Max(1, Mathf.CeilToInt(FeedbackDurationSec / Mathf.Max(1f, EpochDurationSec)));
+        public float ActiveBaselineDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+            ? quickBaselineDurationSec
+            : (protocolConfig != null ? protocolConfig.baselineDurationSec : 30f);
+
+        public float ActiveFeedbackDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+            ? quickFeedbackDurationSec
+            : (protocolConfig != null ? protocolConfig.feedbackDurationSec : 180f);
+
+        public float ActiveEpochDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+            ? quickEpochDurationSec
+            : (protocolConfig != null ? protocolConfig.epochDurationSec : 30f);
+
+        public float ActiveWashoutDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+            ? quickWashoutDurationSec
+            : (protocolConfig != null ? protocolConfig.washoutDurationSec : 60f);
+
+        public bool RequireWashoutCompleteNow => runMode == StudyRunMode.FullStudy_3x2 && requireWashoutCompleteInFullStudy;
+
+        private int TotalFeedbackEpochs => Mathf.Max(1, Mathf.CeilToInt(ActiveFeedbackDurationSec / Mathf.Max(1f, ActiveEpochDurationSec)));
 
         private void Awake()
+        {
+            ResolveReferences();
+
+            if (autoEnableSimFallbackInTestRun && feedbackController != null && runMode != StudyRunMode.FullStudy_3x2)
+            {
+                feedbackController.useSimulatedFallbackWhenNoUDP = true;
+            }
+
+            if (autoAssignRowFromParticipantId)
+            {
+                latinSquareRow = WilliamsLatinSquare.GetRowIndexForParticipant(participantId);
+            }
+            RebuildTrialSequence();
+        }
+
+        private void Start()
+        {
+            if (CurrentState == SessionState.Idle_Setup && !_isExitConfirmOpen)
+            {
+                ShowStartMenuOnBoard();
+            }
+        }
+
+        private void ResolveReferences()
         {
             if (protocolConfig == null) protocolConfig = FindFirstObjectByType<StudyProtocolConfig>();
             if (feedbackController == null) feedbackController = FindFirstObjectByType<HeartbeatFeedbackController>();
@@ -77,16 +178,12 @@ namespace VRHeartbeatStudy
             if (environmentRig == null) environmentRig = FindFirstObjectByType<StudyEnvironmentRig>();
             if (dataLogger == null) dataLogger = FindFirstObjectByType<StudyDataLogger>();
             if (questionnaireDisplay == null) questionnaireDisplay = FindFirstObjectByType<InVRQuestionnaireDisplay>();
-
-            if (autoAssignRowFromParticipantId)
-            {
-                latinSquareRow = WilliamsLatinSquare.GetRowIndexForParticipant(participantId);
-            }
-            _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
         }
 
         private void OnEnable()
         {
+            ResolveReferences();
+
             if (polarReceiver != null)
             {
                 polarReceiver.OnPacketReceived.AddListener(HandlePolarPacketReceived);
@@ -97,7 +194,17 @@ namespace VRHeartbeatStudy
             }
             if (questionnaireDisplay != null)
             {
+                questionnaireDisplay.OnRunModeSelected += SelectRunMode;
+                questionnaireDisplay.OnStartSessionRequested += HandleStartSessionFromBoard;
+                questionnaireDisplay.OnStartNextBlockRequested += StartCurrentTrial;
+                questionnaireDisplay.OnDraftChanged += HandleSurveyDraftChanged;
                 questionnaireDisplay.OnResponseSubmitted += SubmitQuestionnaireResponse;
+                questionnaireDisplay.OnAbortRequested += RequestSafeExit;
+                questionnaireDisplay.OnExitConfirmed += ConfirmSafeExit;
+                questionnaireDisplay.OnExitCancelled += CancelSafeExit;
+                questionnaireDisplay.OnRestartRequested += ReturnToSetupMenu;
+                questionnaireDisplay.OnQuitApplicationRequested += HandleQuitApplicationRequested;
+                questionnaireDisplay.IsPointerBlockedByOverlay = IsPointerOverDesktopUI;
             }
         }
 
@@ -113,12 +220,60 @@ namespace VRHeartbeatStudy
             }
             if (questionnaireDisplay != null)
             {
+                questionnaireDisplay.OnRunModeSelected -= SelectRunMode;
+                questionnaireDisplay.OnStartSessionRequested -= HandleStartSessionFromBoard;
+                questionnaireDisplay.OnStartNextBlockRequested -= StartCurrentTrial;
+                questionnaireDisplay.OnDraftChanged -= HandleSurveyDraftChanged;
                 questionnaireDisplay.OnResponseSubmitted -= SubmitQuestionnaireResponse;
+                questionnaireDisplay.OnAbortRequested -= RequestSafeExit;
+                questionnaireDisplay.OnExitConfirmed -= ConfirmSafeExit;
+                questionnaireDisplay.OnExitCancelled -= CancelSafeExit;
+                questionnaireDisplay.OnRestartRequested -= ReturnToSetupMenu;
+                questionnaireDisplay.OnQuitApplicationRequested -= HandleQuitApplicationRequested;
+                if (questionnaireDisplay.IsPointerBlockedByOverlay == IsPointerOverDesktopUI)
+                {
+                    questionnaireDisplay.IsPointerBlockedByOverlay = null;
+                }
             }
+        }
+
+        public void SelectRunMode(StudyRunMode nextMode)
+        {
+            if (CurrentState != SessionState.Idle_Setup) return;
+            runMode = nextMode;
+            if (autoEnableSimFallbackInTestRun && feedbackController != null && runMode != StudyRunMode.FullStudy_3x2)
+            {
+                feedbackController.useSimulatedFallbackWhenNoUDP = true;
+            }
+            RebuildTrialSequence();
+            ShowStartMenuOnBoard();
+        }
+
+        public void ReturnToSetupMenu()
+        {
+            _isExitConfirmOpen = false;
+            _pendingExitContext = PendingExitContext.None;
+            CurrentEpochIndex = -1;
+            CurrentTrialIndex = 0;
+            PhaseElapsedSec = 0f;
+            if (feedbackController != null)
+            {
+                feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
+            }
+            RebuildTrialSequence();
+            SetState(SessionState.Idle_Setup);
+            ShowStartMenuOnBoard();
+        }
+
+        private void HandleStartSessionFromBoard()
+        {
+            StartParticipantSession();
         }
 
         public void StartParticipantSession(string overrideParticipantId = null, int? overrideLatinRow = null)
         {
+            ResolveReferences();
+
             if (!string.IsNullOrWhiteSpace(overrideParticipantId))
             {
                 participantId = overrideParticipantId.Trim();
@@ -134,23 +289,30 @@ namespace VRHeartbeatStudy
                 latinSquareRow = WilliamsLatinSquare.GetRowIndexForParticipant(participantId);
             }
 
-            _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+            RebuildTrialSequence();
             CurrentTrialIndex = 0;
             CurrentEpochIndex = -1;
             PhaseElapsedSec = 0f;
+            _isExitConfirmOpen = false;
+            _pendingExitContext = PendingExitContext.None;
+            _debriefRecords.Clear();
 
             PostureMode posture = environmentRig != null ? environmentRig.postureMode : PostureMode.Seated;
+            string orderSummary = WilliamsLatinSquare.FormatSequenceSummary(_trialSequence);
             if (dataLogger != null)
             {
                 dataLogger.StartSession(
                     participantId,
                     latinSquareRow,
                     posture,
-                    BaselineDurationSec,
-                    FeedbackDurationSec,
-                    EpochDurationSec,
-                    WashoutDurationSec,
-                    sessionNotes
+                    ActiveBaselineDurationSec,
+                    ActiveFeedbackDurationSec,
+                    ActiveEpochDurationSec,
+                    ActiveWashoutDurationSec,
+                    sessionNotes,
+                    runMode.ToString(),
+                    _trialSequence.Length,
+                    orderSummary
                 );
             }
 
@@ -158,15 +320,16 @@ namespace VRHeartbeatStudy
             {
                 feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
             }
-            questionnaireDisplay?.SetVisible(false);
+
             SetState(SessionState.BetweenTrials_Ready);
+            ShowBetweenBlocksOnBoard();
         }
 
         public void StartCurrentTrial()
         {
-            if (_trialSequence == null)
+            if (_trialSequence == null || _trialSequence.Length == 0)
             {
-                _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+                RebuildTrialSequence();
             }
             if (CurrentState == SessionState.Idle_Setup)
             {
@@ -174,7 +337,7 @@ namespace VRHeartbeatStudy
             }
             if (CurrentTrialIndex >= _trialSequence.Length)
             {
-                SetState(SessionState.Session_Completed);
+                CompleteSessionNormally();
                 return;
             }
 
@@ -182,6 +345,8 @@ namespace VRHeartbeatStudy
             PhaseElapsedSec = 0f;
             CurrentEpochIndex = 0;
             _simRrTimer = 0f;
+            _isExitConfirmOpen = false;
+            _pendingExitContext = PendingExitContext.None;
             _trialFeedbackTrueHrSum = 0.0;
             _trialFeedbackTrueHrCount = 0;
             _trialFeedbackPresHrSum = 0.0;
@@ -191,7 +356,7 @@ namespace VRHeartbeatStudy
             {
                 feedbackController.SetCondition(FeedbackModality.None_Baseline, cond.Speed);
             }
-            questionnaireDisplay?.SetVisible(false);
+            questionnaireDisplay?.Hide();
 
             dataLogger?.BeginEpoch(CurrentTrialIndex + 1, cond, "Baseline", 0, "T0_Baseline");
             SetState(SessionState.Running_Baseline);
@@ -200,6 +365,8 @@ namespace VRHeartbeatStudy
 
         public void FinishCurrentPhaseEarly()
         {
+            if (_isExitConfirmOpen) return;
+
             if (CurrentState == SessionState.Running_Baseline)
             {
                 TransitionBaselineToFeedback();
@@ -212,8 +379,14 @@ namespace VRHeartbeatStudy
 
         public void SubmitQuestionnaireResponse(StudyDataLogger.SubjectiveTrialResponse response)
         {
-            if (CurrentState != SessionState.Questionnaire_Washout) return;
+            if (CurrentState != SessionState.Questionnaire_Washout || _isExitConfirmOpen) return;
 
+            if (RequireWashoutCompleteNow && PhaseElapsedSec < ActiveWashoutDurationSec)
+            {
+                return;
+            }
+
+            _draftResponse = response;
             StudyConditionSpec cond = GetCurrentCondition();
             dataLogger?.RecordSubjectiveResponse(
                 CurrentTrialIndex + 1,
@@ -224,20 +397,177 @@ namespace VRHeartbeatStudy
                 PhaseElapsedSec
             );
 
-            questionnaireDisplay?.SetVisible(false);
+            bool isReal = cond.Speed == FeedbackSpeed.Real_Normal;
+            _debriefRecords.Add(new TrialDebriefRecord
+            {
+                TrialNumber = CurrentTrialIndex + 1,
+                Condition = cond,
+                ActualMeanHr = _lastTrialActualHr,
+                PresentedMeanHr = _lastTrialPresentedHr,
+                PerceivedHr = response.perceivedHrBpm,
+                MatchedReal = response.matchedRealHeartbeat,
+                DiscriminationCorrect = (isReal == response.matchedRealHeartbeat),
+                FmsSickness = response.fmsSickness
+            });
+
+            _lastSubmittedFms = response.fmsSickness;
+            questionnaireDisplay?.Hide();
             CurrentTrialIndex++;
             CurrentEpochIndex = -1;
             PhaseElapsedSec = 0f;
 
+            // FMS Safety Exit Condition check before continuing when more blocks remain
+            if (response.fmsSickness >= fmsSafetyAbortThreshold && CurrentTrialIndex < _trialSequence.Length)
+            {
+                _isExitConfirmOpen = true;
+                _pendingExitContext = PendingExitContext.FmsSafetyAfterSurvey;
+                questionnaireDisplay?.ShowExitConfirm(
+                    "Sicherheitshinweis: Erhöhtes Unwohlsein",
+                    $"Sie haben ein Unwohlsein von {response.fmsSickness} / 20 angegeben (Schwellenwert: {fmsSafetyAbortThreshold}).\n" +
+                    "Möchten Sie den Testlauf zu Ihrer Sicherheit jetzt beenden?",
+                    "Ja, sicher beenden & speichern",
+                    "Trotzdem fortfahren"
+                );
+                return;
+            }
+
+            AdvanceAfterSurveySubmission();
+        }
+
+        private void AdvanceAfterSurveySubmission()
+        {
             if (CurrentTrialIndex >= _trialSequence.Length)
             {
-                dataLogger?.CloseSession("completed");
-                SetState(SessionState.Session_Completed);
+                CompleteSessionNormally();
             }
             else
             {
                 SetState(SessionState.BetweenTrials_Ready);
+                ShowBetweenBlocksOnBoard();
             }
+        }
+
+        private void CompleteSessionNormally()
+        {
+            if (feedbackController != null)
+            {
+                feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
+            }
+            dataLogger?.CloseSession("completed", "all_blocks_completed");
+            _lastExitSummaryStatus = "Regulär abgeschlossen";
+            SetState(SessionState.Session_Completed);
+            ShowExitSummaryOnBoard(completedNormally: true, _lastExitSummaryStatus);
+        }
+
+        public void RequestSafeExit()
+        {
+            if (_isExitConfirmOpen) return;
+
+            if (CurrentState != SessionState.Running_Baseline &&
+                CurrentState != SessionState.Running_Feedback &&
+                CurrentState != SessionState.Questionnaire_Washout &&
+                CurrentState != SessionState.BetweenTrials_Ready)
+            {
+                return;
+            }
+
+            _isExitConfirmOpen = true;
+            _pendingExitContext = PendingExitContext.ManualAbort;
+
+            if (feedbackController != null)
+            {
+                feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
+            }
+
+            questionnaireDisplay?.ShowExitConfirm(
+                "Testlauf vorzeitig beenden?",
+                "Der aktuelle Durchgang wurde pausiert.\n" +
+                "Alle bisher gemessenen RR-Intervalle, Epochen und Antworten bleiben gespeichert.",
+                "Ja, sicher beenden & speichern",
+                "Zurück zum Testlauf"
+            );
+        }
+
+        public void ConfirmSafeExit()
+        {
+            if (!_isExitConfirmOpen) return;
+
+            PendingExitContext ctx = _pendingExitContext;
+            _isExitConfirmOpen = false;
+            _pendingExitContext = PendingExitContext.None;
+
+            if (ctx == PendingExitContext.FmsSafetyAfterSurvey)
+            {
+                AbortSession("aborted_fms_safety", $"fms_threshold_reached_{_lastSubmittedFms}");
+            }
+            else
+            {
+                AbortSession("aborted_by_user", "user_confirmed_exit");
+            }
+        }
+
+        public void CancelSafeExit()
+        {
+            if (!_isExitConfirmOpen) return;
+
+            PendingExitContext ctx = _pendingExitContext;
+            _isExitConfirmOpen = false;
+            _pendingExitContext = PendingExitContext.None;
+
+            if (ctx == PendingExitContext.FmsSafetyAfterSurvey)
+            {
+                AdvanceAfterSurveySubmission();
+                return;
+            }
+
+            // Resume paused phase cleanly
+            StudyConditionSpec cond = GetCurrentCondition();
+            switch (CurrentState)
+            {
+                case SessionState.Running_Baseline:
+                    questionnaireDisplay?.Hide();
+                    break;
+                case SessionState.Running_Feedback:
+                    questionnaireDisplay?.Hide();
+                    if (feedbackController != null)
+                    {
+                        feedbackController.SetCondition(cond.Modality, cond.Speed);
+                    }
+                    break;
+                case SessionState.Questionnaire_Washout:
+                    ShowSurveyOnBoard();
+                    break;
+                case SessionState.BetweenTrials_Ready:
+                    ShowBetweenBlocksOnBoard();
+                    break;
+            }
+        }
+
+        public void AbortSession(string status, string exitReason)
+        {
+            if (CurrentEpochIndex >= 0 && dataLogger != null &&
+                (CurrentState == SessionState.Running_Baseline || CurrentState == SessionState.Running_Feedback))
+            {
+                FinalizeActiveEpoch();
+            }
+
+            if (feedbackController != null)
+            {
+                feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
+            }
+
+            dataLogger?.CloseSession(status, exitReason);
+            CurrentEpochIndex = -1;
+            PhaseElapsedSec = 0f;
+            _isExitConfirmOpen = false;
+            _pendingExitContext = PendingExitContext.None;
+
+            _lastExitSummaryStatus = status == "aborted_fms_safety"
+                ? "Sicherheits-Abbruch (FMS)"
+                : (status == "ended_early" ? "Durch Versuchsleiter beendet" : "Vorzeitig beendet (Abbruch)");
+
+            SetState(SessionState.Session_Aborted);
+            ShowExitSummaryOnBoard(completedNormally: false, _lastExitSummaryStatus);
         }
 
         public void AbortAndRestartCurrentTrial()
@@ -251,9 +581,9 @@ namespace VRHeartbeatStudy
 
             if (CurrentEpochIndex >= 0 && dataLogger != null)
             {
-                dataLogger.FinalizeEpoch(EpochDurationSec);
+                dataLogger.FinalizeEpoch(ActiveEpochDurationSec);
             }
-            questionnaireDisplay?.SetVisible(false);
+            questionnaireDisplay?.Hide();
             if (feedbackController != null)
             {
                 feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
@@ -263,26 +593,15 @@ namespace VRHeartbeatStudy
 
         public void EndSessionEarly()
         {
-            if (CurrentEpochIndex >= 0 && dataLogger != null)
-            {
-                dataLogger.FinalizeEpoch(EpochDurationSec);
-            }
-            if (feedbackController != null)
-            {
-                feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
-            }
-            questionnaireDisplay?.SetVisible(false);
-            dataLogger?.CloseSession("ended_early");
-            CurrentEpochIndex = -1;
-            PhaseElapsedSec = 0f;
-            SetState(SessionState.Idle_Setup);
+            if (CurrentState == SessionState.Idle_Setup) return;
+            AbortSession("ended_early", "experimenter_console");
         }
 
         public StudyConditionSpec GetCurrentCondition()
         {
             if (_trialSequence == null || _trialSequence.Length == 0)
             {
-                _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+                RebuildTrialSequence();
             }
             int idx = Mathf.Clamp(CurrentTrialIndex, 0, _trialSequence.Length - 1);
             return _trialSequence[idx];
@@ -293,7 +612,45 @@ namespace VRHeartbeatStudy
         public void SetDraftResponse(StudyDataLogger.SubjectiveTrialResponse response)
         {
             _draftResponse = response;
-            RefreshQuestionnaireBoard();
+            questionnaireDisplay?.SyncDraftFromExperimenter(_draftResponse);
+        }
+
+        public bool IsPointerOverDesktopUI()
+        {
+            Vector2 guiPos = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+            if (_consoleGuiVisibleThisFrame && _consoleGuiRect.Contains(guiPos)) return true;
+            if (_statusBarGuiVisibleThisFrame && _statusBarGuiRect.Contains(guiPos)) return true;
+            return false;
+        }
+
+        private void HandleSurveyDraftChanged(StudyDataLogger.SubjectiveTrialResponse updated)
+        {
+            _draftResponse = updated;
+        }
+
+        private void HandleQuitApplicationRequested()
+        {
+            if (dataLogger != null && dataLogger.IsSessionOpen)
+            {
+                dataLogger.CloseSession("quit_from_ui", "quit_button");
+            }
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        private void RebuildTrialSequence()
+        {
+            _trialSequence = runMode == StudyRunMode.FullStudy_3x2
+                ? WilliamsLatinSquare.GetSequenceForRow(latinSquareRow)
+                : WilliamsLatinSquare.GetAudioOnlySequence(latinSquareRow);
+        }
+
+        private static int GetPlannedCountForMode(StudyRunMode mode)
+        {
+            return mode == StudyRunMode.FullStudy_3x2 ? WilliamsLatinSquare.ConditionCount : 2;
         }
 
         private void Update()
@@ -303,12 +660,16 @@ namespace VRHeartbeatStudy
                 showExperimenterConsole = !showExperimenterConsole;
             }
 
+            HandleExitHotkeys();
+
+            if (_isExitConfirmOpen) return;
+
             if (CurrentState == SessionState.Running_Baseline)
             {
                 PhaseElapsedSec += Time.unscaledDeltaTime;
                 UpdateSimulatedRRStream();
 
-                if (PhaseElapsedSec >= BaselineDurationSec)
+                if (PhaseElapsedSec >= ActiveBaselineDurationSec)
                 {
                     TransitionBaselineToFeedback();
                 }
@@ -319,7 +680,7 @@ namespace VRHeartbeatStudy
                 UpdateSimulatedRRStream();
 
                 int targetEpoch = Mathf.Clamp(
-                    Mathf.FloorToInt(PhaseElapsedSec / Mathf.Max(0.5f, EpochDurationSec)) + 1,
+                    Mathf.FloorToInt(PhaseElapsedSec / Mathf.Max(0.5f, ActiveEpochDurationSec)) + 1,
                     1,
                     TotalFeedbackEpochs
                 );
@@ -337,7 +698,7 @@ namespace VRHeartbeatStudy
                     );
                 }
 
-                if (PhaseElapsedSec >= FeedbackDurationSec)
+                if (PhaseElapsedSec >= ActiveFeedbackDurationSec)
                 {
                     TransitionFeedbackToQuestionnaire();
                 }
@@ -345,7 +706,42 @@ namespace VRHeartbeatStudy
             else if (CurrentState == SessionState.Questionnaire_Washout)
             {
                 PhaseElapsedSec += Time.unscaledDeltaTime;
-                RefreshQuestionnaireBoard();
+                if (questionnaireDisplay != null)
+                {
+                    float remaining = Mathf.Max(0f, ActiveWashoutDurationSec - PhaseElapsedSec);
+                    bool canSubmit = !RequireWashoutCompleteNow || remaining <= 0.05f;
+                    questionnaireDisplay.UpdateSurveyTimer(remaining, canSubmit);
+                }
+            }
+        }
+
+        private void HandleExitHotkeys()
+        {
+            bool desktopEsc = !XRSettings.isDeviceActive && Input.GetKeyDown(KeyCode.Escape);
+            bool vrMenuPressed = false;
+            if (XRSettings.isDeviceActive)
+            {
+                InputDevice left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+                InputDevice right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+                bool leftMenu = left.isValid && left.TryGetFeatureValue(CommonUsages.menuButton, out bool lm) && lm;
+                bool rightSec = right.isValid && right.TryGetFeatureValue(CommonUsages.secondaryButton, out bool rs) && rs;
+                bool combined = leftMenu || rightSec;
+                if (combined && !_wasMenuButtonPressed)
+                {
+                    vrMenuPressed = true;
+                }
+                _wasMenuButtonPressed = combined;
+            }
+
+            if (!desktopEsc && !vrMenuPressed) return;
+
+            if (_isExitConfirmOpen)
+            {
+                CancelSafeExit();
+            }
+            else
+            {
+                RequestSafeExit();
             }
         }
 
@@ -372,7 +768,7 @@ namespace VRHeartbeatStudy
 
             _lastTrialActualHr = _trialFeedbackTrueHrCount > 0
                 ? (float)(_trialFeedbackTrueHrSum / _trialFeedbackTrueHrCount)
-                : (polarReceiver != null ? polarReceiver.TrueBpm : 70f);
+                : (polarReceiver != null && polarReceiver.IsReceivingData ? polarReceiver.TrueBpm : (feedbackController != null ? feedbackController.simulatedBpm : 70f));
 
             _lastTrialPresentedHr = _trialFeedbackPresHrCount > 0
                 ? (float)(_trialFeedbackPresHrSum / _trialFeedbackPresHrCount)
@@ -383,21 +779,17 @@ namespace VRHeartbeatStudy
                 feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
             }
 
+            // Neutral default (70 BPM) prevents anchoring bias from leaking actual trial HR
             _draftResponse = StudyDataLogger.SubjectiveTrialResponse.CreateDefault();
-            _draftResponse.perceivedHrBpm = Mathf.Clamp(Mathf.RoundToInt(_lastTrialActualHr > 0f ? _lastTrialActualHr : 70f), 30, 140);
-            if (questionnaireDisplay != null)
-            {
-                questionnaireDisplay.SetVisible(true);
-                RefreshQuestionnaireBoard();
-            }
             SetState(SessionState.Questionnaire_Washout);
+            ShowSurveyOnBoard();
         }
 
         private void FinalizeActiveEpoch()
         {
             if (dataLogger == null || CurrentEpochIndex < 0) return;
 
-            float targetDur = CurrentEpochIndex == 0 ? BaselineDurationSec : EpochDurationSec;
+            float targetDur = CurrentEpochIndex == 0 ? ActiveBaselineDurationSec : ActiveEpochDurationSec;
             StudyDataLogger.EpochMetricsSummary summary = dataLogger.FinalizeEpoch(targetDur);
             if (summary.epochIndex >= 1 && summary.meanHrBpm > 0f)
             {
@@ -414,6 +806,7 @@ namespace VRHeartbeatStudy
 
         private void HandlePolarPacketReceived(PolarHeartRatePacket packet)
         {
+            if (_isExitConfirmOpen) return;
             if (CurrentState != SessionState.Running_Baseline && CurrentState != SessionState.Running_Feedback)
             {
                 return;
@@ -423,7 +816,7 @@ namespace VRHeartbeatStudy
 
         private void HandleFeedbackBeatEmitted(float trueBpm, float manipulatedBpm, bool simulated)
         {
-            if (CurrentState != SessionState.Running_Feedback) return;
+            if (_isExitConfirmOpen || CurrentState != SessionState.Running_Feedback) return;
             float predErr = polarReceiver != null ? polarReceiver.LastPredictionErrorMs : float.NaN;
             dataLogger?.RecordFeedbackBeat(trueBpm, manipulatedBpm, predErr, simulated);
         }
@@ -447,18 +840,84 @@ namespace VRHeartbeatStudy
             }
         }
 
-        private void RefreshQuestionnaireBoard()
+        // =====================================================================
+        // Board Sync Helpers
+        // =====================================================================
+
+        private void ShowStartMenuOnBoard()
         {
             if (questionnaireDisplay == null) return;
-            float remaining = Mathf.Max(0f, WashoutDurationSec - PhaseElapsedSec);
-            questionnaireDisplay.UpdateView(
+            string orderSummary = WilliamsLatinSquare.FormatSequenceSummary(_trialSequence);
+            string sensorText = GetShortSensorLabel();
+            questionnaireDisplay.ShowStartMenu(runMode, participantId, orderSummary, sensorText);
+        }
+
+        private void ShowBetweenBlocksOnBoard()
+        {
+            if (questionnaireDisplay == null) return;
+            StudyConditionSpec nextCond = GetCurrentCondition();
+            questionnaireDisplay.ShowBetweenBlocks(
                 CurrentTrialIndex + 1,
-                _trialSequence != null ? _trialSequence.Length : WilliamsLatinSquare.ConditionCount,
-                GetCurrentCondition(),
-                remaining,
-                _draftResponse,
-                allowVrControllerInput: true
+                PlannedTrialCount,
+                nextCond.Modality,
+                ActiveBaselineDurationSec,
+                ActiveFeedbackDurationSec,
+                ActiveWashoutDurationSec
             );
+        }
+
+        private void ShowSurveyOnBoard()
+        {
+            if (questionnaireDisplay == null) return;
+            StudyConditionSpec cond = GetCurrentCondition();
+            float remaining = Mathf.Max(0f, ActiveWashoutDurationSec - PhaseElapsedSec);
+            questionnaireDisplay.ShowSurvey(
+                CurrentTrialIndex + 1,
+                PlannedTrialCount,
+                cond.Modality,
+                remaining,
+                RequireWashoutCompleteNow,
+                fmsSafetyAbortThreshold,
+                _draftResponse
+            );
+        }
+
+        private void ShowExitSummaryOnBoard(bool completedNormally, string statusLabel)
+        {
+            if (questionnaireDisplay == null) return;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < _debriefRecords.Count; i++)
+            {
+                TrialDebriefRecord r = _debriefRecords[i];
+                string matchStr = r.DiscriminationCorrect ? "korrekt" : "daneben";
+                string respStr = r.MatchedReal ? "Echt" : "Verändert";
+                sb.AppendLine(
+                    $"Block {r.TrialNumber}: {r.Condition.DisplayLabel} | " +
+                    $"Ist: {r.ActualMeanHr:F0} BPM (Präs: {r.PresentedMeanHr:F0}) | " +
+                    $"Schätzung: {r.PerceivedHr} BPM | Urteil: {respStr} ({matchStr}) | FMS: {r.FmsSickness}/20"
+                );
+            }
+
+            string folder = dataLogger != null && !string.IsNullOrEmpty(dataLogger.ActiveSessionDirectory)
+                ? dataLogger.ActiveSessionDirectory
+                : "(kein Ordner geöffnet)";
+
+            questionnaireDisplay.ShowExitSummary(
+                completedNormally,
+                statusLabel,
+                _debriefRecords.Count,
+                PlannedTrialCount,
+                sb.ToString().TrimEnd(),
+                folder
+            );
+        }
+
+        private string GetShortSensorLabel()
+        {
+            bool udpOk = polarReceiver != null && polarReceiver.IsReceivingData;
+            if (udpOk) return polarReceiver.IsSimulated ? "UDP Sim" : "Polar H10 BLE";
+            bool simOk = feedbackController != null && feedbackController.useSimulatedFallbackWhenNoUDP;
+            return simOk ? $"Offline Sim ({feedbackController.simulatedBpm:F0} BPM)" : "Kein Sensor";
         }
 
         private void SetState(SessionState next)
@@ -468,14 +927,33 @@ namespace VRHeartbeatStudy
             OnSessionStateChanged?.Invoke(next);
         }
 
+        // =====================================================================
+        // Desktop Experimenter Console & Compact Test Status Bar (Non-XR Only)
+        // =====================================================================
+
         private void OnGUI()
         {
-            if (XRSettings.isDeviceActive || !showExperimenterConsole) return;
+            _consoleGuiVisibleThisFrame = false;
+            _statusBarGuiVisibleThisFrame = false;
+
+            if (XRSettings.isDeviceActive) return;
 
             EnsureGuiStyles();
-            const float width = 412f;
-            float height = Mathf.Min(Screen.height - 32f, 640f);
-            GUILayout.BeginArea(new Rect(Screen.width - width - 16f, 16f, width, height));
+
+            if (showDesktopTestStatusBar && !_isExitConfirmOpen &&
+                (CurrentState == SessionState.Running_Baseline || CurrentState == SessionState.Running_Feedback))
+            {
+                DrawDesktopTestStatusBar();
+            }
+
+            if (!showExperimenterConsole) return;
+
+            const float width = 424f;
+            float height = Mathf.Min(Screen.height - 32f, 670f);
+            _consoleGuiRect = new Rect(Screen.width - width - 16f, 16f, width, height);
+            _consoleGuiVisibleThisFrame = true;
+
+            GUILayout.BeginArea(_consoleGuiRect);
             GUILayout.BeginVertical(_boxStyle);
 
             GUILayout.Label("<b>VR Heartbeat Study — Experimenter Console</b>  <i>(Tab / H)</i>", _headerStyle);
@@ -486,7 +964,7 @@ namespace VRHeartbeatStudy
             {
                 DrawSetupPanel();
             }
-            else if (CurrentState == SessionState.Session_Completed)
+            else if (CurrentState == SessionState.Session_Completed || CurrentState == SessionState.Session_Aborted)
             {
                 DrawCompletedPanel();
             }
@@ -496,6 +974,43 @@ namespace VRHeartbeatStudy
             }
 
             GUILayout.EndVertical();
+            GUILayout.EndArea();
+        }
+
+        private void DrawDesktopTestStatusBar()
+        {
+            float barW = Mathf.Min(Screen.width - 32f, 720f);
+            const float barH = 66f;
+            _statusBarGuiRect = new Rect(16f, Screen.height - barH - 16f, barW, barH);
+            _statusBarGuiVisibleThisFrame = true;
+
+            StudyConditionSpec cond = GetCurrentCondition();
+            bool isBaseline = CurrentState == SessionState.Running_Baseline;
+            float phaseTarget = isBaseline ? ActiveBaselineDurationSec : ActiveFeedbackDurationSec;
+            float remaining = Mathf.Max(0f, phaseTarget - PhaseElapsedSec);
+
+            int bpm = (polarReceiver != null && polarReceiver.IsReceivingData)
+                ? polarReceiver.TrueBpm
+                : (feedbackController != null ? Mathf.RoundToInt(feedbackController.simulatedBpm) : 0);
+            bool beatFlash = !isBaseline && feedbackController != null && (Time.unscaledTime - feedbackController.LastBeatUnityTime) < 0.22f;
+            string beatDot = isBaseline ? "<color=#90A4AE>○</color>" : (beatFlash ? "<color=#66BB6A>●</color>" : "<color=#455A64>●</color>");
+
+            GUILayout.BeginArea(_statusBarGuiRect, _boxStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(
+                $"<b>Block {CurrentTrialIndex + 1}/{PlannedTrialCount}</b> ({cond.Modality})  |  " +
+                $"<b>Phase:</b> {(isBaseline ? "Baseline" : "Audio-Feedback")}  |  " +
+                $"<b>Epoche:</b> {(CurrentEpochIndex >= 0 ? $"T{CurrentEpochIndex}" : "-")}  |  " +
+                $"<b>Rest:</b> {remaining:F0}s  |  <b>Puls:</b> {bpm} BPM {beatDot}",
+                _labelStyle
+            );
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Phase überspringen", GUILayout.Height(24))) FinishCurrentPhaseEarly();
+            if (GUILayout.Button("Konsole (Tab)", GUILayout.Width(110), GUILayout.Height(24))) showExperimenterConsole = !showExperimenterConsole;
+            if (GUILayout.Button("Exit (Esc)", GUILayout.Width(90), GUILayout.Height(24))) RequestSafeExit();
+            GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
 
@@ -517,6 +1032,22 @@ namespace VRHeartbeatStudy
 
         private void DrawSetupPanel()
         {
+            GUILayout.Label("<b>Run Mode:</b>", _labelStyle);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Toggle(runMode == StudyRunMode.AudioTestRun_Quick, "Audio Quick", GUI.skin.button))
+            {
+                if (runMode != StudyRunMode.AudioTestRun_Quick) SelectRunMode(StudyRunMode.AudioTestRun_Quick);
+            }
+            if (GUILayout.Toggle(runMode == StudyRunMode.AudioTestRun_RealTime, "Audio Echtzeit", GUI.skin.button))
+            {
+                if (runMode != StudyRunMode.AudioTestRun_RealTime) SelectRunMode(StudyRunMode.AudioTestRun_RealTime);
+            }
+            if (GUILayout.Toggle(runMode == StudyRunMode.FullStudy_3x2, "Vollstudie 3x2", GUI.skin.button))
+            {
+                if (runMode != StudyRunMode.FullStudy_3x2) SelectRunMode(StudyRunMode.FullStudy_3x2);
+            }
+            GUILayout.EndHorizontal();
+
             GUILayout.BeginHorizontal();
             GUILayout.Label("Participant ID:", _labelStyle, GUILayout.Width(105));
             string nextId = GUILayout.TextField(participantId, 24);
@@ -526,8 +1057,9 @@ namespace VRHeartbeatStudy
                 if (autoAssignRowFromParticipantId)
                 {
                     latinSquareRow = WilliamsLatinSquare.GetRowIndexForParticipant(participantId);
-                    _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+                    RebuildTrialSequence();
                 }
+                ShowStartMenuOnBoard();
             }
             GUILayout.EndHorizontal();
 
@@ -537,23 +1069,30 @@ namespace VRHeartbeatStudy
             {
                 autoAssignRowFromParticipantId = false;
                 latinSquareRow = (latinSquareRow + 5) % 6;
-                _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+                RebuildTrialSequence();
+                ShowStartMenuOnBoard();
             }
             if (GUILayout.Button(">", GUILayout.Width(28)))
             {
                 autoAssignRowFromParticipantId = false;
                 latinSquareRow = (latinSquareRow + 1) % 6;
-                _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+                RebuildTrialSequence();
+                ShowStartMenuOnBoard();
             }
             if (GUILayout.Button("Auto ID"))
             {
                 autoAssignRowFromParticipantId = true;
                 latinSquareRow = WilliamsLatinSquare.GetRowIndexForParticipant(participantId);
-                _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+                RebuildTrialSequence();
+                ShowStartMenuOnBoard();
             }
             GUILayout.EndHorizontal();
 
-            GUILayout.Label($"<b>Order:</b> <size=11>{WilliamsLatinSquare.FormatSequenceSummary(latinSquareRow)}</size>", _labelStyle);
+            GUILayout.Label($"<b>Order:</b> <size=11>{WilliamsLatinSquare.FormatSequenceSummary(_trialSequence)}</size>", _labelStyle);
+            GUILayout.Label(
+                $"<b>Timing:</b> Base {ActiveBaselineDurationSec:F0}s -> Feedback {ActiveFeedbackDurationSec:F0}s ({TotalFeedbackEpochs}x{ActiveEpochDurationSec:F0}s) -> Survey {ActiveWashoutDurationSec:F0}s",
+                _labelStyle
+            );
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("Session Notes:", _labelStyle, GUILayout.Width(105));
@@ -563,7 +1102,7 @@ namespace VRHeartbeatStudy
             DrawSharedHardwareToggles();
             GUILayout.Space(6);
 
-            if (GUILayout.Button("Start Participant Session (6 Conditions)", GUILayout.Height(30)))
+            if (GUILayout.Button($"Start Session ({PlannedTrialCount} Conditions)", GUILayout.Height(30)))
             {
                 StartParticipantSession();
             }
@@ -572,7 +1111,8 @@ namespace VRHeartbeatStudy
         private void DrawActiveSessionPanel()
         {
             StudyConditionSpec cond = GetCurrentCondition();
-            GUILayout.Label($"<b>Participant:</b> {participantId} (Row {latinSquareRow + 1})  |  <b>Condition:</b> {CurrentTrialIndex + 1}/6 — {cond.DisplayLabel}", _labelStyle);
+            GUILayout.Label($"<b>Participant:</b> {participantId} (Row {latinSquareRow + 1})  |  <b>Mode:</b> {runMode}", _labelStyle);
+            GUILayout.Label($"<b>Condition:</b> {CurrentTrialIndex + 1}/{PlannedTrialCount} — {cond.DisplayLabel}", _labelStyle);
             GUILayout.Label($"<b>State:</b> {CurrentState}  |  <b>Elapsed:</b> {PhaseElapsedSec:F1}s  |  <b>Epoch:</b> {(CurrentEpochIndex >= 0 ? $"T{CurrentEpochIndex}" : "-")}", _labelStyle);
 
             if (dataLogger != null && (CurrentState == SessionState.Running_Baseline || CurrentState == SessionState.Running_Feedback))
@@ -584,9 +1124,17 @@ namespace VRHeartbeatStudy
             DrawSharedHardwareToggles();
             GUILayout.Space(6);
 
-            if (CurrentState == SessionState.BetweenTrials_Ready)
+            if (_isExitConfirmOpen)
             {
-                if (GUILayout.Button($"Start Condition {CurrentTrialIndex + 1}/6 ({cond.ConditionCode})", GUILayout.Height(30)))
+                GUILayout.Label("<b><color=#FFB74D>Exit-Abfrage auf dem VR-Board aktiv (pausiert)...</color></b>", _labelStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Confirm Exit & Save", GUILayout.Height(28))) ConfirmSafeExit();
+                if (GUILayout.Button("Cancel / Resume", GUILayout.Height(28))) CancelSafeExit();
+                GUILayout.EndHorizontal();
+            }
+            else if (CurrentState == SessionState.BetweenTrials_Ready)
+            {
+                if (GUILayout.Button($"Start Block {CurrentTrialIndex + 1}/{PlannedTrialCount} ({cond.ConditionCode})", GUILayout.Height(30)))
                 {
                     StartCurrentTrial();
                 }
@@ -604,7 +1152,7 @@ namespace VRHeartbeatStudy
             }
 
             GUILayout.Space(6);
-            if (GUILayout.Button("End Session & Save", GUILayout.Height(24)))
+            if (!_isExitConfirmOpen && GUILayout.Button("End Session & Save", GUILayout.Height(24)))
             {
                 EndSessionEarly();
             }
@@ -612,7 +1160,10 @@ namespace VRHeartbeatStudy
 
         private void DrawQuestionnaireInputs()
         {
-            GUILayout.Label($"<b>Post-Condition Questionnaire</b>  <i>(Washout: {PhaseElapsedSec:F0}s / {WashoutDurationSec:F0}s)</i>", _labelStyle);
+            GUILayout.Label($"<b>Post-Condition Survey</b>  <i>(Washout: {PhaseElapsedSec:F0}s / {ActiveWashoutDurationSec:F0}s)</i>", _labelStyle);
+
+            bool prevChanged = GUI.changed;
+            GUI.changed = false;
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("1. Matched Heartbeat?", _labelStyle, GUILayout.Width(145));
@@ -647,24 +1198,35 @@ namespace VRHeartbeatStudy
             _draftResponse.notes = GUILayout.TextField(_draftResponse.notes ?? string.Empty, 80);
             GUILayout.EndHorizontal();
 
-            RefreshQuestionnaireBoard();
+            if (GUI.changed)
+            {
+                questionnaireDisplay?.SyncDraftFromExperimenter(_draftResponse);
+            }
+            GUI.changed |= prevChanged;
 
-            if (GUILayout.Button("Save Response & Continue", GUILayout.Height(28)))
+            bool canSubmit = !RequireWashoutCompleteNow || PhaseElapsedSec >= ActiveWashoutDurationSec;
+            GUI.enabled = canSubmit;
+            if (GUILayout.Button(canSubmit ? "Save Response & Continue" : "Waiting for Washout...", GUILayout.Height(28)))
             {
                 SubmitQuestionnaireResponse(_draftResponse);
             }
+            GUI.enabled = true;
         }
 
         private void DrawCompletedPanel()
         {
-            GUILayout.Label($"<b>Session Completed for {participantId}!</b>", _labelStyle);
-            if (dataLogger != null)
+            string title = CurrentState == SessionState.Session_Completed
+                ? $"Session Completed for {participantId}!"
+                : $"Session Stopped ({_lastExitSummaryStatus}) for {participantId}";
+            GUILayout.Label($"<b>{title}</b>", _labelStyle);
+            GUILayout.Label($"Completed Blocks: {_debriefRecords.Count} / {PlannedTrialCount}", _labelStyle);
+            if (dataLogger != null && !string.IsNullOrEmpty(dataLogger.ActiveSessionDirectory))
             {
                 GUILayout.Label($"<size=11>Saved to: {dataLogger.ActiveSessionDirectory}</size>", _labelStyle);
             }
-            if (GUILayout.Button("Prepare Next Participant", GUILayout.Height(28)))
+            if (GUILayout.Button("Return to Setup Menu", GUILayout.Height(28)))
             {
-                SetState(SessionState.Idle_Setup);
+                ReturnToSetupMenu();
             }
         }
 
@@ -685,6 +1247,21 @@ namespace VRHeartbeatStudy
                     feedbackController.useSimulatedFallbackWhenNoUDP,
                     $" Offline Sim HR Fallback ({feedbackController.simulatedBpm:F0} BPM)"
                 );
+
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Audio Sound:", _labelStyle, GUILayout.Width(82));
+                string[] clipNames = { "Deep", "Stetho", "SubThump" };
+                for (int i = 0; i < clipNames.Length; i++)
+                {
+                    if (GUILayout.Toggle(feedbackController.SelectedClipIndex == i, clipNames[i], GUI.skin.button))
+                    {
+                        if (feedbackController.SelectedClipIndex != i)
+                        {
+                            feedbackController.SelectHeartbeatClip(i);
+                        }
+                    }
+                }
+                GUILayout.EndHorizontal();
             }
         }
 

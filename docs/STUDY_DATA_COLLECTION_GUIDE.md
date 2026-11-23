@@ -104,7 +104,31 @@ Ausgabe unter `VR Template/StudyData/_merged/`:
 
 ---
 
-## 7. Vorbereitung für die spätere Fixations-/Blickaufgabe
+## 7. Audio-Testlauf, Inter-Block-Umfrage & Exit-Bedingungen (`feature/audio-test-run-survey`)
+
+Auf dem Branch `feature/audio-test-run-survey` startet die Szene standardmäßig im Modus **`AudioTestRun_Quick`** (Audio-only Testlauf, 2 Blöcke), sodass der gesamte Studienfluss am Stück durchlaufen werden kann, während die volle $3 \times 2$-Struktur vollständig erhalten bleibt:
+
+### A. Auswählbare Ablauf-Modi (`StudyRunMode`)
+- **`AudioTestRun_Quick` (Standard auf diesem Branch):** 2 Audio-Blöcke (`Aud_Real` & `Aud_Fast`, per Reihenparität ausbalanciert) mit verkürzten Testzeiten (`10 s` Baseline $T_0$ $\rightarrow$ `30 s` Audio-Feedback in $3 \times 10\text{ s}$-Epochen $T_1\dots T_3$ $\rightarrow$ `15 s` Umfrage ohne Warte-Zwang). Gesamtdauer ca. 2 Minuten; falls kein Polar H10 per UDP streamt, greift automatisch der Offline-HR-Simulator (`70 BPM` mit RSA-Variation).
+- **`AudioTestRun_RealTime`:** Dieselben 2 Audio-Blöcke mit den regulären Studien-Zeitfenstern (`30 s` Baseline, `180 s` Feedback in $6 \times 30\text{ s}$-Epochen, `60 s` Washout).
+- **`FullStudy_3x2`:** Alle 6 Bedingungen des $6 \times 6$ Williams Latin Square (`Visual`, `Audio`, `Haptic` $\times$ `Real_Normal` / `Faster_Plus20`).
+
+### B. Interaktive Zwischenumfrage (In-VR & Desktop)
+- Zwischen den Blöcken erscheint automatisch das Welt-Board (`Questionnaire_UIAnchor`, `2.2 m` vor dem Probanden). Während Baseline und Feedback bleibt das Board ausgeblendet, damit die Waldlichtung ungestört wirkt.
+- **Verblindung:** Während laufender Blöcke und auf der Umfrage wird nie verraten, ob `0%` oder `+20%` aktiv war. Der Schätzwert-Slider für den gefühlten Puls startet neutral bei `70 BPM` (kein Anchoring an den echten Puls).
+- **Bedienung:**
+  - **Desktop:** Buttons anklicken, Slider mit linker Maustaste ziehen, oder per Tastatur (`↑`/`↓` Zeile wählen, `←`/`→` Wert ändern, `Enter`/`Space` bestätigen). Die Kameradrehung pausiert auf dem Board automatisch (`Rechtsklick + Ziehen` dreht weiter).
+  - **Quest 3S VR:** Laserpointer vom rechten Controller + Trigger zum Klicken/Ziehen, alternativ rechter Thumbstick + `A`/Trigger.
+  - **Versuchsleiter-Konsole (`Tab` / `H`):** Änderungen in der Konsole und auf dem 3D-Board synchronisieren sich bidirektional in Echtzeit.
+
+### C. Definierte Exit-Bedingungen
+1. **Regulärer Abschluss (`status = "completed"`):** Nach dem letzten Block werden alle CSVs & `session_metadata.json` geschlossen und eine Debriefing-Übersicht (Ist-Puls vs. Schätzung, 2AFC-Treffer, Speicherpfad) angezeigt.
+2. **FMS-Sicherheitsabbruch (`status = "aborted_fms_safety"`):** Erreicht das Unwohlsein in einer Zwischenumfrage `fms_sickness >= 12` (konfigurierbar über `fmsSafetyAbortThreshold`), speichert das System die Antwort zuerst und zeigt eine Sicherheitsabfrage zum sofortigen Beenden.
+3. **Manueller Ausstieg / Not-Aus (`status = "aborted_by_user"`):** Jederzeit über **`Esc`** (Desktop), **`Menü` / `B`** (VR-Controller) oder den Button **`Abbrechen (Exit)`** erreichbar. Der aktuelle Durchgang wird pausiert und Audio stummgeschaltet; nach Bestätigung werden offene Epochen sauber abgeschlossen und alle bisher erfassten Daten gespeichert.
+
+---
+
+## 8. Vorbereitung für die spätere Fixations-/Blickaufgabe
 
 - Der Platzhalter **`StudyAnchors/FutureTask_GazeZone`** (`(0, 1.55, 6.0)`) reserviert einen komplett baum- und blendfreien Sichtkorridor (`±38°` horizontal, `-6°..+16°` vertikal).
 - Für die spätere Implementierung genügt es, auf die C#-Events von `StudySessionManager` zu abonnieren:

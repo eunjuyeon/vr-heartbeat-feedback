@@ -39,6 +39,7 @@ namespace VRHeartbeatStudy
         public Transform rightHandAnchor;
         public Transform firstPersonBody;
         public Transform gazeForwardReference;
+        public InVRQuestionnaireDisplay questionnaireDisplay;
 
         public float CurrentEyeHeight => postureMode == PostureMode.Seated ? seatedEyeHeight : standingEyeHeight;
 
@@ -69,6 +70,7 @@ namespace VRHeartbeatStudy
             if (rightHandAnchor == null && trackingOrigin != null) rightHandAnchor = trackingOrigin.Find("RightHandAnchor");
             if (firstPersonBody == null) firstPersonBody = transform.Find("FirstPersonBody");
             if (gazeForwardReference == null && trackingOrigin != null) gazeForwardReference = trackingOrigin.Find("GazeForwardReference");
+            if (questionnaireDisplay == null) questionnaireDisplay = FindFirstObjectByType<InVRQuestionnaireDisplay>();
         }
 
         public void SetPosture(PostureMode mode)
@@ -169,31 +171,37 @@ namespace VRHeartbeatStudy
 
         private void UpdateDesktopControls()
         {
-            if (Input.GetKeyDown(KeyCode.C))
+            bool typingInGui = GUIUtility.keyboardControl != 0;
+
+            if (!typingInGui && Input.GetKeyDown(KeyCode.C))
             {
                 SetPosture(postureMode == PostureMode.Seated ? PostureMode.Standing : PostureMode.Seated);
             }
 
-            if (Input.GetKeyDown(KeyCode.R))
+            if (!typingInGui && Input.GetKeyDown(KeyCode.R))
             {
                 RecenterView();
             }
 
             if (!allowDesktopMouseLook) return;
 
-            if (Input.GetKeyDown(KeyCode.L))
+            if (!typingInGui && Input.GetKeyDown(KeyCode.L))
             {
                 _freeLookActive = !_freeLookActive;
                 Cursor.lockState = _freeLookActive ? CursorLockMode.Locked : CursorLockMode.None;
                 Cursor.visible = !_freeLookActive;
             }
 
-            // Arrow-key look for effortless keyboard inspection
-            float dt = Time.deltaTime;
-            if (Input.GetKey(KeyCode.LeftArrow)) _desktopYaw -= keyboardTurnSpeed * dt;
-            if (Input.GetKey(KeyCode.RightArrow)) _desktopYaw += keyboardTurnSpeed * dt;
-            if (Input.GetKey(KeyCode.UpArrow)) _desktopPitch -= keyboardTurnSpeed * 0.7f * dt;
-            if (Input.GetKey(KeyCode.DownArrow)) _desktopPitch += keyboardTurnSpeed * 0.7f * dt;
+            bool boardVisible = questionnaireDisplay != null && questionnaireDisplay.IsVisible;
+            if (!boardVisible && !typingInGui)
+            {
+                // Arrow-key look for effortless keyboard inspection (yields when 3D board is active)
+                float dt = Time.deltaTime;
+                if (Input.GetKey(KeyCode.LeftArrow)) _desktopYaw -= keyboardTurnSpeed * dt;
+                if (Input.GetKey(KeyCode.RightArrow)) _desktopYaw += keyboardTurnSpeed * dt;
+                if (Input.GetKey(KeyCode.UpArrow)) _desktopPitch -= keyboardTurnSpeed * 0.7f * dt;
+                if (Input.GetKey(KeyCode.DownArrow)) _desktopPitch += keyboardTurnSpeed * 0.7f * dt;
+            }
 
             if (_freeLookActive)
             {
@@ -202,7 +210,13 @@ namespace VRHeartbeatStudy
             }
             else
             {
-                bool dragging = Input.GetMouseButton(1) || (Input.GetMouseButton(0) && GUIUtility.hotControl == 0);
+                bool pointerOnBoard = questionnaireDisplay != null && questionnaireDisplay.IsPointerOverBoardOrDragging;
+                bool pointerOnGui = questionnaireDisplay != null &&
+                    questionnaireDisplay.IsPointerBlockedByOverlay != null &&
+                    questionnaireDisplay.IsPointerBlockedByOverlay();
+
+                bool leftDragAllowed = Input.GetMouseButton(0) && GUIUtility.hotControl == 0 && !pointerOnBoard && !pointerOnGui;
+                bool dragging = Input.GetMouseButton(1) || leftDragAllowed;
                 if (dragging)
                 {
                     Vector3 mousePos = Input.mousePosition;
