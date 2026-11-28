@@ -42,43 +42,51 @@ namespace VRHeartbeatStudy.Editor
             Assert(mr.sharedMaterial.shader.name == "Custom/VRStudy/PeripheralHeartbeatVignette",
                 $"Unexpected vignette shader: {mr.sharedMaterial.shader.name}");
 
-            // Verify arterial S1/S2 pulse envelope across 60, 75, 100, 130 BPM
+            // Verify strictly unimodal single-pulse envelope across 60, 75, 100, 130 BPM
             float[] bpms = { 60f, 75f, 100f, 130f };
             foreach (float bpm in bpms)
             {
                 float rr = 60f / bpm;
-                float s1ToS2 = PeripheralHeartbeatVignette.ComputeSystolicIntervalSec(bpm);
+                float pulseDur = PeripheralHeartbeatVignette.ComputePulseDurationSec(bpm);
 
-                float s1Peak = 0f;
-                for (float t = 0.025f; t <= 0.060f; t += 0.002f)
+                float startVal = PeripheralHeartbeatVignette.EvaluateArterialPulseEnvelope(0f, bpm, out _);
+                Assert(startVal <= 0.01f, $"At {bpm} BPM expected smooth start near 0 at t=0, got {startVal:F3}.");
+
+                float peakVal = 0f;
+                float peakT = 0f;
+                const int steps = 200;
+                for (int s = 0; s <= steps; s++)
                 {
+                    float t = (s / (float)steps) * pulseDur;
                     float v = PeripheralHeartbeatVignette.EvaluateArterialPulseEnvelope(t, bpm, out float wave);
                     Assert(!float.IsNaN(v) && !float.IsInfinity(v) && v >= 0f && v <= 1f, "Envelope returned invalid float.");
                     Assert(!float.IsNaN(wave) && wave >= 0f && wave <= 1f, "SystolicWave returned invalid float.");
-                    if (v > s1Peak) s1Peak = v;
+                    if (v > peakVal)
+                    {
+                        peakVal = v;
+                        peakT = t;
+                    }
                 }
-                Assert(s1Peak >= 0.88f && s1Peak <= 1.00f, $"At {bpm} BPM expected S1 peak in [0.88, 1.00], got {s1Peak:F3}.");
+                Assert(peakVal >= 0.96f, $"At {bpm} BPM expected single smooth peak >= 0.96, got {peakVal:F3}.");
+                Assert(peakT >= 0.18f * pulseDur && peakT <= 0.28f * pulseDur,
+                    $"At {bpm} BPM expected peak near 0.22 * pulseDur ({pulseDur:F3}s), got {peakT:F3}s.");
 
-                float valleyMin = float.MaxValue;
-                float valleyStart = 0.085f;
-                float valleyEnd = Mathf.Max(valleyStart + 0.01f, s1ToS2 - 0.02f);
-                for (float t = valleyStart; t <= valleyEnd; t += 0.004f)
+                // Strictly monotonically non-increasing after peak (zero secondary bounce / blinking)
+                float prev = peakVal;
+                for (float t = peakT + 0.002f; t <= pulseDur + 0.02f; t += 0.003f)
                 {
                     float v = PeripheralHeartbeatVignette.EvaluateArterialPulseEnvelope(t, bpm, out _);
-                    if (v < valleyMin) valleyMin = v;
+                    Assert(v <= prev + 1e-4f,
+                        $"At {bpm} BPM expected strictly unimodal decay after peak (t={t:F3}s: {v:F4} > {prev:F4}).");
+                    prev = v;
                 }
 
-                float s2Peak = 0f;
-                for (float t = s1ToS2 - 0.025f; t <= s1ToS2 + 0.045f; t += 0.003f)
-                {
-                    float v = PeripheralHeartbeatVignette.EvaluateArterialPulseEnvelope(t, bpm, out _);
-                    if (v > s2Peak) s2Peak = v;
-                }
-                Assert(s2Peak >= 0.38f && s2Peak <= 0.65f, $"At {bpm} BPM expected S2 dicrotic peak in [0.38, 0.65], got {s2Peak:F3}.");
-                Assert(valleyMin < s2Peak * 0.90f, $"At {bpm} BPM expected clear valley ({valleyMin:F3}) below S2 peak ({s2Peak:F3}).");
+                float midDecay = PeripheralHeartbeatVignette.EvaluateArterialPulseEnvelope(0.45f * pulseDur, bpm, out _);
+                Assert(midDecay >= 0.40f,
+                    $"At {bpm} BPM expected sustained pulse at 45% duration (>= 0.40), got {midDecay:F3}.");
 
-                float tail = PeripheralHeartbeatVignette.EvaluateArterialPulseEnvelope(0.88f * rr, bpm, out _);
-                Assert(tail < 0.05f, $"At {bpm} BPM expected smooth return near 0 before next beat, got {tail:F3}.");
+                float tail = PeripheralHeartbeatVignette.EvaluateArterialPulseEnvelope(0.85f * rr, bpm, out _);
+                Assert(tail <= 0.01f, $"At {bpm} BPM expected clean return to 0 before next beat, got {tail:F3}.");
             }
 
             string verifyRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "StudyData", "_verify_visual_tmp"));
@@ -116,7 +124,10 @@ namespace VRHeartbeatStudy.Editor
 
                 FeedSyntheticRrBatch(logger, 857.1f, 70, 15);
                 for (int b = 0; b < 4; b++) feedback.OnHeartbeat(70f);
-                Assert(vignette.CurrentPulseAmount > 0.3f, "Vignette pulse amount must rise on TriggerBeat.");
+                Assert(vignette.IsTargetActive && Mathf.Approximately(vignette.LastBeatBpm, 70f),
+                    "Vignette must be active and track LastBeatBpm on TriggerBeat.");
+                vignette.SetPulseForPreview(0.135f, 70f, 1f);
+                Assert(vignette.CurrentPulseAmount > 0.90f, $"Expected peak pulse > 0.90 at 0.135s, got {vignette.CurrentPulseAmount:F3}.");
                 session.FinishCurrentPhaseEarly();
 
                 Assert(session.CurrentState == SessionState.Questionnaire_Washout, "Expected Questionnaire_Washout.");
@@ -207,13 +218,13 @@ namespace VRHeartbeatStudy.Editor
             Texture2D texBase = RenderCameraToTexture(rig.headCamera, w, h);
             SavePng(texBase, Path.Combine(outDir, "01_baseline_clean.png"));
 
-            vignette.SetPulseForPreview(elapsedSec: 0.042f, bpm: 70f, visibility: 1f);
-            Texture2D texS1 = RenderCameraToTexture(rig.headCamera, w, h);
-            SavePng(texS1, Path.Combine(outDir, "02_visual_s1_systolic_peak.png"));
+            vignette.SetPulseForPreview(elapsedSec: 0.135f, bpm: 70f, visibility: 1f);
+            Texture2D texPeak = RenderCameraToTexture(rig.headCamera, w, h);
+            SavePng(texPeak, Path.Combine(outDir, "02_visual_pulse_peak.png"));
 
-            vignette.SetPulseForPreview(elapsedSec: 0.275f, bpm: 70f, visibility: 1f);
-            Texture2D texS2 = RenderCameraToTexture(rig.headCamera, w, h);
-            SavePng(texS2, Path.Combine(outDir, "03_visual_s2_dicrotic_peak.png"));
+            vignette.SetPulseForPreview(elapsedSec: 0.340f, bpm: 70f, visibility: 1f);
+            Texture2D texDecay = RenderCameraToTexture(rig.headCamera, w, h);
+            SavePng(texDecay, Path.Combine(outDir, "03_visual_pulse_decay.png"));
 
             vignette.SetPulseForPreview(elapsedSec: 0.720f, bpm: 70f, visibility: 1f);
             Texture2D texRest = RenderCameraToTexture(rig.headCamera, w, h);
@@ -221,7 +232,7 @@ namespace VRHeartbeatStudy.Editor
 
             // Verify central 40% FOV is 100% unobstructed and outer corners show clear warm crimson pulse
             Color[] basePx = texBase.GetPixels();
-            Color[] s1Px = texS1.GetPixels();
+            Color[] s1Px = texPeak.GetPixels();
 
             double centerDiffSum = 0.0;
             int centerCount = 0;
@@ -261,8 +272,8 @@ namespace VRHeartbeatStudy.Editor
             Assert(meanEdgeWarmthShift > 0.025, $"Outer periphery must show visible crimson pulse shift (shift={meanEdgeWarmthShift:F4} <= 0.025).");
 
             UnityEngine.Object.DestroyImmediate(texBase);
-            UnityEngine.Object.DestroyImmediate(texS1);
-            UnityEngine.Object.DestroyImmediate(texS2);
+            UnityEngine.Object.DestroyImmediate(texPeak);
+            UnityEngine.Object.DestroyImmediate(texDecay);
             UnityEngine.Object.DestroyImmediate(texRest);
 
             Debug.Log($"VISUAL_SCREENSHOT_PASS: Rendered 4 screenshots to {outDir} and verified unobstructed center + peripheral pulse.");

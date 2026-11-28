@@ -11,8 +11,9 @@ namespace VRHeartbeatStudy
 
     /// <summary>
     /// Controls the game-style peripheral vascular heartbeat vignette.
-    /// Driven by a physiological arterial S1/S2 pressure-wave envelope with BPM-adaptive
-    /// systolic timing, leaving the central FOV completely unobstructed for fixation/observation.
+    /// Driven by a single smooth, BPM-adaptive physiological pulse wave per heartbeat
+    /// (unimodal swell and unhurried fade, zero double-blink), leaving the central FOV
+    /// completely unobstructed for fixation/observation.
     /// </summary>
     public class PeripheralHeartbeatVignette : MonoBehaviour
     {
@@ -149,7 +150,7 @@ namespace VRHeartbeatStudy
             {
                 SetActive(true);
             }
-            CurrentPulseAmount = EvaluateArterialPulseEnvelope(0.042f * 0.5f, LastBeatBpm, out float wave);
+            CurrentPulseAmount = EvaluateArterialPulseEnvelope(0f, LastBeatBpm, out float wave);
             CurrentSystolicWave = wave;
             PushShaderProperties();
         }
@@ -213,70 +214,52 @@ namespace VRHeartbeatStudy
         }
 
         /// <summary>
-        /// Evaluates a smooth physiological arterial pressure-wave pulse envelope with:
-        /// - S1 aortic systolic ejection upstroke (~42 ms smoothstep) and organic runoff
-        /// - S2 dicrotic secondary rebound at the BPM-adaptive systolic interval (~52% amplitude)
-        /// - Smooth diastolic clearance before the next beat (never snaps or flashes).
+        /// Computes the BPM-adaptive duration (seconds) of a single smooth peripheral pulse wave,
+        /// leaving ~28-38% calm rest before the next beat.
+        /// </summary>
+        public static float ComputePulseDurationSec(float bpm)
+        {
+            float rrSec = 60f / Mathf.Clamp(bpm, 35f, 180f);
+            return Mathf.Clamp(rrSec * 0.72f, 0.28f, 0.62f);
+        }
+
+        /// <summary>
+        /// Evaluates a single, sustained, unimodal physiological pulse wave per heartbeat:
+        /// - Smooth smoothstep swell up to a rounded crest (~22% of pulse duration)
+        /// - Unhurried raised-cosine fade back to rest (zero secondary bounce or blinking)
+        /// - Clean clearance before the next R-peak across 35..180 BPM.
         /// </summary>
         public static float EvaluateArterialPulseEnvelope(float elapsedSec, float bpm, out float systolicWave)
         {
             systolicWave = 0f;
-            if (elapsedSec < 0f) return 0f;
-
-            float rrSec = 60f / Mathf.Clamp(bpm, 35f, 180f);
-            float maxWindow = Mathf.Min(0.85f * rrSec, 0.72f);
-            if (elapsedSec >= maxWindow) return 0f;
-
-            float s1ToS2 = ComputeSystolicIntervalSec(bpm);
-
-            // S1 Systolic ejection wave
-            const float s1RiseSec = 0.042f;
-            float s1;
-            if (elapsedSec < s1RiseSec)
+            float pulseDuration = ComputePulseDurationSec(bpm);
+            if (elapsedSec < 0f || elapsedSec >= pulseDuration)
             {
-                float u = elapsedSec / s1RiseSec;
-                s1 = u * u * (3f - 2f * u);
+                return 0f;
+            }
+
+            float u = elapsedSec / pulseDuration;
+            const float peakU = 0.22f;
+
+            float pulse;
+            if (u < peakU)
+            {
+                float r = u / peakU;
+                pulse = r * r * (3f - 2f * r);
             }
             else
             {
-                s1 = Mathf.Exp(-(elapsedSec - s1RiseSec) * 9.5f);
+                float d = (u - peakU) / (1f - peakU);
+                float smoothDrop = 0.5f * (1f + Mathf.Cos(d * Mathf.PI));
+                pulse = Mathf.Pow(smoothDrop, 1.35f);
             }
 
-            // Outward traveling systolic wave shimmer (peaks shortly after S1 upstroke)
-            if (elapsedSec < 0.24f)
+            if (u < 0.65f)
             {
-                float wRise = Mathf.Clamp01(elapsedSec / 0.045f);
-                float wDecay = Mathf.Exp(-Mathf.Max(0f, elapsedSec - 0.045f) * 11f);
-                systolicWave = Mathf.Clamp01(wRise * wDecay);
+                systolicWave = Mathf.Sin((u / 0.65f) * Mathf.PI) * 0.75f;
             }
 
-            // S2 Dicrotic notch / diastolic rebound
-            float s2 = 0f;
-            float s2Start = Mathf.Max(0.11f, s1ToS2 - 0.036f);
-            if (elapsedSec >= s2Start)
-            {
-                float td = elapsedSec - s2Start;
-                const float s2RiseSec = 0.036f;
-                if (td < s2RiseSec)
-                {
-                    float u2 = td / s2RiseSec;
-                    s2 = 0.52f * (u2 * u2 * (3f - 2f * u2));
-                }
-                else
-                {
-                    s2 = 0.52f * Mathf.Exp(-(td - s2RiseSec) * 8.5f);
-                }
-            }
-
-            // Smooth end-of-cycle taper so envelope returns cleanly to 0 before next R-peak
-            float tailFadeStart = maxWindow * 0.78f;
-            float tailTaper = elapsedSec > tailFadeStart
-                ? Mathf.Clamp01(1f - (elapsedSec - tailFadeStart) / Mathf.Max(0.02f, maxWindow - tailFadeStart))
-                : 1f;
-
-            float combined = Mathf.Max(s1, s2) * tailTaper;
-            systolicWave *= tailTaper;
-            return Mathf.Clamp01(combined);
+            return Mathf.Clamp01(pulse);
         }
 
         private void PushShaderProperties()
