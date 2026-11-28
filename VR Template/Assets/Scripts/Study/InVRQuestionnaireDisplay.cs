@@ -155,7 +155,7 @@ namespace VRHeartbeatStudy
 
         // StartMenu refs
         private TextMesh _startInfoText;
-        private readonly ButtonWidget[] _modeButtons = new ButtonWidget[3];
+        private readonly ButtonWidget[] _modeButtons = new ButtonWidget[4];
         private ButtonWidget _startBtn;
         private ButtonWidget _startQuitBtn;
         private StudyRunMode _selectedRunMode = StudyRunMode.AudioTestRun_Quick;
@@ -391,16 +391,17 @@ namespace VRHeartbeatStudy
 
             string[] modeLabels =
             {
-                "Quick Testlauf\n(Audio 2x ~2 Min)",
-                "Echtzeit Testlauf\n(Audio 2x ~9 Min)",
-                "Vollstudie 3x2\n(6 Blöcke ~27 Min)"
+                "Quick Audio\n(2x ~2 Min)",
+                "Echtzeit Audio\n(2x ~9 Min)",
+                "Vollstudie 3x2\n(6x ~27 Min)",
+                "Quick Visual\n(2x ~2 Min)"
             };
-            float[] modeX = { -0.58f, 0.0f, 0.58f };
-            for (int i = 0; i < 3; i++)
+            float[] modeX = { -0.66f, -0.22f, 0.22f, 0.66f };
+            for (int i = 0; i < 4; i++)
             {
                 _modeButtons[i] = CreateButton($"ModeBtn_{i}", _startMenuGroup.transform,
-                    new Vector3(modeX[i], 0.19f, -0.005f), new Vector2(0.54f, 0.145f),
-                    modeLabels[i], 30, WidgetKind.ModeButton, i);
+                    new Vector3(modeX[i], 0.19f, -0.005f), new Vector2(0.41f, 0.145f),
+                    modeLabels[i], 26, WidgetKind.ModeButton, i);
             }
 
             _startInfoText = CreateTextObject("StartInfoText", _startMenuGroup.transform,
@@ -758,6 +759,7 @@ namespace VRHeartbeatStudy
             {
                 StudyRunMode.AudioTestRun_Quick => "Audio-Testlauf (Kurz): 2 Blöcke (Normal 0% & +20% verblindet)\nPro Block: 10 s Baseline -> 30 s Sound-Feedback -> Umfrage -> Exit",
                 StudyRunMode.AudioTestRun_RealTime => "Audio-Testlauf (Echtzeit): 2 Blöcke (Normal 0% & +20% verblindet)\nPro Block: 30 s Baseline -> 180 s Sound-Feedback -> Umfrage (60 s)",
+                StudyRunMode.VisualTestRun_Quick => "Visueller Testlauf (Kurz): 2 Blöcke (Normal 0% & +20% verblindet)\nPro Block: 10 s Baseline -> 30 s Peripherer Puls -> Umfrage -> Exit",
                 _ => "Vollstudie 3x2 (Williams Latin Square): 6 Blöcke (Visual / Audio / Haptic)\nPro Block: 30 s Baseline -> 180 s Feedback -> Umfrage (60 s)"
             };
             _startInfoText.text =
@@ -787,7 +789,7 @@ namespace VRHeartbeatStudy
             string modalityLabel = modality switch
             {
                 FeedbackModality.Audio => "Audio-Biofeedback (Herzschlag-Ton)",
-                FeedbackModality.Visual => "Visuelles Biofeedback (Pulsierendes Herz)",
+                FeedbackModality.Visual => "Visuelles Biofeedback (Peripherer Puls)",
                 FeedbackModality.Haptic => "Haptisches Biofeedback (Controller-Vibration)",
                 _ => "Baseline"
             };
@@ -1325,7 +1327,7 @@ namespace VRHeartbeatStudy
                 case BoardScreen.StartMenu:
                     if (_focusRow == 0)
                     {
-                        int nextMode = ((int)_selectedRunMode + delta + 3) % 3;
+                        int nextMode = ((int)_selectedRunMode + delta + 4) % 4;
                         _selectedRunMode = (StudyRunMode)nextMode;
                         OnRunModeSelected?.Invoke(_selectedRunMode);
                     }

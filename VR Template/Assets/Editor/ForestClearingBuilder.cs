@@ -266,11 +266,20 @@ namespace VRHeartbeatStudy.Editor
                 m.SetFloat("_Metallic", 0f);
             });
 
-            Material heartHudMat = CreateOrUpdateMaterial("HeartbeatHUDMat.mat", "Custom/VRStudy/HeartbeatHUD", m =>
+            Material vignetteMat = CreateOrUpdateMaterial("PeripheralVignetteMat.mat", "Custom/VRStudy/PeripheralHeartbeatVignette", m =>
             {
-                m.SetTexture("_MainTex", heartTex);
-                m.SetColor("_Color", new Color(0.92f, 0.12f, 0.18f, 1f));
-                m.SetFloat("_Alpha", 0.92f);
+                m.SetColor("_InnerColor", new Color(0.86f, 0.12f, 0.16f, 1.0f));
+                m.SetColor("_OuterColor", new Color(0.48f, 0.04f, 0.07f, 1.0f));
+                m.SetFloat("_PulseAmount", 0f);
+                m.SetFloat("_SystolicWave", 0f);
+                m.SetFloat("_Visibility", 0f);
+                m.SetFloat("_BaseRestAlpha", 0.045f);
+                m.SetFloat("_PeakAlpha", 0.50f);
+                m.SetFloat("_InnerRadius", 0.65f);
+                m.SetFloat("_OuterRadius", 1.12f);
+                m.SetFloat("_PulseInwardReach", 0.105f);
+                m.SetFloat("_OrganicNoiseAmount", 0.14f);
+                m.SetFloat("_AspectCompensation", 0.86f);
             });
 
             Material qPanelMat = CreateOrUpdateMaterial("QuestionnairePanelMat.mat", "Sprites/Default", m =>
@@ -313,6 +322,7 @@ namespace VRHeartbeatStudy.Editor
             Mesh leftHandMesh = SaveMeshAsset("AvatarHand_Left.asset", BuildStylizedHandMesh(-1f));
             Mesh rightHandMesh = SaveMeshAsset("AvatarHand_Right.asset", BuildStylizedHandMesh(1f));
             Mesh torsoMesh = SaveMeshAsset("AvatarTorso.asset", BuildFirstPersonTorsoMesh());
+            Mesh vignetteQuadMesh = SaveMeshAsset("PeripheralVignetteQuad.asset", BuildPeripheralVignetteQuadMesh());
 
             List<Mesh> grassChunkMeshes = BuildMeadowGrassChunks(rng);
             List<Mesh> flowerChunkMeshes = BuildWildflowerChunks(rng);
@@ -397,13 +407,13 @@ namespace VRHeartbeatStudy.Editor
             PlaceSunShaftsAndParticles(envRoot.transform, shaftMesh, sunShaftMat, pollenMat, cloudMat);
 
             // 5. Study Player Rig & First-Person Avatar
-            GameObject rigGo = BuildStudyPlayerRig(leftHandMesh, rightHandMesh, torsoMesh, avatarSkinMat, avatarClothMat, heartHudMat, out StudyEnvironmentRig envRig, out Transform visualHeartRoot, out Renderer visualHeartRenderer);
+            GameObject rigGo = BuildStudyPlayerRig(leftHandMesh, rightHandMesh, torsoMesh, vignetteQuadMesh, avatarSkinMat, avatarClothMat, vignetteMat, out StudyEnvironmentRig envRig, out PeripheralHeartbeatVignette peripheralVignette);
 
             // 6. Study Anchors (Spawn, Future Gaze Task Zone, Post-Condition VR Questionnaire Board)
             BuildStudyAnchors(qPanelMat, qAccentMat, envRig, out InVRQuestionnaireDisplay questionnaireDisplay);
 
             // 7. Study Systems (Polar Receiver, Feedback Controller, Protocol Config, Session Manager, Data Logger)
-            BuildStudySystems(envRig, visualHeartRoot, visualHeartRenderer, questionnaireDisplay);
+            BuildStudySystems(envRig, peripheralVignette, questionnaireDisplay);
 
             // 8. Save Scene & Configure Build Settings
             if (!Directory.Exists("Assets/Scenes"))
@@ -1660,6 +1670,30 @@ namespace VRHeartbeatStudy.Editor
             return mb.ToMesh("AvatarTorso", recalculateNormals: true);
         }
 
+        private static Mesh BuildPeripheralVignetteQuadMesh()
+        {
+            Mesh m = new Mesh { name = "PeripheralVignetteQuad" };
+            m.SetVertices(new List<Vector3>
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3( 0.5f, -0.5f, 0f),
+                new Vector3( 0.5f,  0.5f, 0f),
+                new Vector3(-0.5f,  0.5f, 0f)
+            });
+            m.SetUVs(0, new List<Vector2>
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f)
+            });
+            m.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            m.SetNormals(new List<Vector3> { Vector3.back, Vector3.back, Vector3.back, Vector3.back });
+            // Generous bounds so clip-space overlay is never frustum-culled in VR stereo or any head orientation
+            m.bounds = new Bounds(Vector3.zero, Vector3.one * 200f);
+            return m;
+        }
+
         private static List<Mesh> BuildMeadowGrassChunks(System.Random rng)
         {
             const int gridCount = 3;
@@ -2428,12 +2462,12 @@ namespace VRHeartbeatStudy.Editor
             Mesh leftHandMesh,
             Mesh rightHandMesh,
             Mesh torsoMesh,
+            Mesh vignetteQuadMesh,
             Material skinMat,
             Material clothMat,
-            Material heartHudMat,
+            Material vignetteMat,
             out StudyEnvironmentRig rig,
-            out Transform visualHeartRoot,
-            out Renderer visualHeartRenderer)
+            out PeripheralHeartbeatVignette peripheralVignette)
         {
             GameObject rigGo = new GameObject("StudyPlayerRig");
             rigGo.transform.position = Vector3.zero;
@@ -2456,19 +2490,21 @@ namespace VRHeartbeatStudy.Editor
             cam.clearFlags = CameraClearFlags.Skybox;
             camGo.AddComponent<AudioListener>();
 
-            // Lower-central Visual Heartbeat HUD (hidden until Visual modality is active)
-            GameObject hudQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            hudQuad.name = "VisualHeartbeatHUD";
-            UnityEngine.Object.DestroyImmediate(hudQuad.GetComponent<Collider>());
-            hudQuad.transform.SetParent(camGo.transform);
-            hudQuad.transform.localPosition = new Vector3(0f, -0.19f, 1.35f);
-            hudQuad.transform.localRotation = Quaternion.identity;
-            hudQuad.transform.localScale = Vector3.one * 0.105f;
-            MeshRenderer hudRend = hudQuad.GetComponent<MeshRenderer>();
-            hudRend.sharedMaterial = heartHudMat;
-            hudRend.shadowCastingMode = ShadowCastingMode.Off;
-            hudRend.receiveShadows = false;
-            hudQuad.SetActive(false);
+            // Game-style stereo-safe Peripheral Heartbeat Vignette (unobstructed central FOV)
+            GameObject vignetteGo = new GameObject("PeripheralHeartbeatVignette");
+            vignetteGo.transform.SetParent(camGo.transform);
+            vignetteGo.transform.localPosition = new Vector3(0f, 0f, 0.5f);
+            vignetteGo.transform.localRotation = Quaternion.identity;
+            vignetteGo.transform.localScale = Vector3.one;
+            vignetteGo.AddComponent<MeshFilter>().sharedMesh = vignetteQuadMesh;
+            MeshRenderer vignetteRend = vignetteGo.AddComponent<MeshRenderer>();
+            vignetteRend.sharedMaterial = vignetteMat;
+            vignetteRend.shadowCastingMode = ShadowCastingMode.Off;
+            vignetteRend.receiveShadows = false;
+            vignetteRend.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            peripheralVignette = vignetteGo.AddComponent<PeripheralHeartbeatVignette>();
+            peripheralVignette.vignetteRenderer = vignetteRend;
+            peripheralVignette.SetActiveImmediate(false);
 
             GameObject gazeRef = new GameObject("GazeForwardReference");
             gazeRef.transform.SetParent(trackingOrigin.transform);
@@ -2515,8 +2551,6 @@ namespace VRHeartbeatStudy.Editor
             rig.firstPersonBody = fpBody.transform;
             rig.gazeForwardReference = gazeRef.transform;
 
-            visualHeartRoot = hudQuad.transform;
-            visualHeartRenderer = hudRend;
             return rigGo;
         }
 
@@ -2556,8 +2590,7 @@ namespace VRHeartbeatStudy.Editor
 
         private static void BuildStudySystems(
             StudyEnvironmentRig envRig,
-            Transform visualHeartRoot,
-            Renderer visualHeartRenderer,
+            PeripheralHeartbeatVignette peripheralVignette,
             InVRQuestionnaireDisplay questionnaireDisplay)
         {
             GameObject systems = new GameObject("StudySystems");
@@ -2588,8 +2621,9 @@ namespace VRHeartbeatStudy.Editor
             feedback.fasterOffsetPercent = 0.20f;
             feedback.polarReceiver = receiver;
             feedback.heartbeatAudioSource = hbAudio;
-            feedback.visualHeartRoot = visualHeartRoot;
-            feedback.visualHeartRenderer = visualHeartRenderer;
+            feedback.peripheralVignette = peripheralVignette;
+            feedback.visualHeartRoot = null;
+            feedback.visualHeartRenderer = null;
             feedback.useSimulatedFallbackWhenNoUDP = true;
 
             GameObject protocolGo = new GameObject("StudyProtocolConfig");
