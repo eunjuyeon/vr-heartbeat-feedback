@@ -230,6 +230,13 @@ namespace VRHeartbeatStudy.Editor
             Texture2D texRest = RenderCameraToTexture(rig.headCamera, w, h);
             SavePng(texRest, Path.Combine(outDir, "04_visual_diastole_rest.png"));
 
+            // Side-view panning shot of denser clearing forest
+            vignette.SetActiveImmediate(false);
+            rig.SetDesktopViewAngles(-45f, 4f);
+            Texture2D texPan = RenderCameraToTexture(rig.headCamera, w, h);
+            SavePng(texPan, Path.Combine(outDir, "05_clearing_pan_left.png"));
+            rig.RecenterView();
+
             // Verify central 40% FOV is 100% unobstructed and outer corners show clear warm crimson pulse
             Color[] basePx = texBase.GetPixels();
             Color[] s1Px = texPeak.GetPixels();
@@ -275,8 +282,71 @@ namespace VRHeartbeatStudy.Editor
             UnityEngine.Object.DestroyImmediate(texPeak);
             UnityEngine.Object.DestroyImmediate(texDecay);
             UnityEngine.Object.DestroyImmediate(texRest);
+            UnityEngine.Object.DestroyImmediate(texPan);
 
-            Debug.Log($"VISUAL_SCREENSHOT_PASS: Rendered 4 screenshots to {outDir} and verified unobstructed center + peripheral pulse.");
+            Debug.Log($"VISUAL_SCREENSHOT_PASS: Rendered 5 screenshots to {outDir} and verified unobstructed center + peripheral pulse.");
+        }
+
+        public static void VerifyEnvironmentPerformanceBudget()
+        {
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+
+            Light[] lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            Assert(lights.Length == 1, $"Expected exactly 1 directional Light for Quest 3S perf, got {lights.Length}.");
+
+            GameObject treesRoot = GameObject.Find("ForestEnvironment/Trees");
+            Assert(treesRoot != null, "ForestEnvironment/Trees missing.");
+            int treeCount = treesRoot.transform.childCount;
+            Assert(treeCount >= 260, $"Expected >= 260 trees for lush clearing horizon, got {treeCount}.");
+
+            // Ensure FutureTask_GazeZone forward corridor (0..22 m, +/- 38 deg) has zero trees
+            for (int i = 0; i < treeCount; i++)
+            {
+                Vector3 pos = treesRoot.transform.GetChild(i).position;
+                float r = Mathf.Sqrt(pos.x * pos.x + pos.z * pos.z);
+                if (pos.z > 0f && r < 22.0f)
+                {
+                    float halfAngle = Mathf.Abs(Mathf.Atan2(pos.x, pos.z)) * Mathf.Rad2Deg;
+                    Assert(halfAngle > 38f, $"Tree '{treesRoot.transform.GetChild(i).name}' intrudes into forward gaze corridor at ({pos.x:F1}, {pos.z:F1}).");
+                }
+            }
+
+            long totalTris = 0;
+            int shadowCasters = 0;
+            MeshFilter[] filters = UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None);
+            foreach (MeshFilter mf in filters)
+            {
+                if (mf.sharedMesh == null) continue;
+                MeshRenderer mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null || !mr.enabled) continue;
+                totalTris += mf.sharedMesh.triangles.Length / 3;
+                if (mr.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
+                {
+                    shadowCasters++;
+                }
+            }
+
+            Assert(totalTris < 320000, $"Total scene triangles {totalTris} exceeds Quest 3S budget (320,000).");
+            Assert(shadowCasters <= 190, $"Shadow-casting MeshRenderers {shadowCasters} exceeds Quest 3S budget (190).");
+
+            // Verify GPU instancing enabled on key tree/foliage/rock materials
+            string[] instancedMats =
+            {
+                "Assets/Environment/Materials/BirchBarkMat.mat",
+                "Assets/Environment/Materials/PineBarkMat.mat",
+                "Assets/Environment/Materials/BirchLeavesMat.mat",
+                "Assets/Environment/Materials/OakLeavesMat.mat",
+                "Assets/Environment/Materials/PineBoughsMat.mat",
+                "Assets/Environment/Materials/MossyRockMat.mat",
+                "Assets/Environment/Materials/MeadowGrassMat.mat"
+            };
+            foreach (string mp in instancedMats)
+            {
+                Material m = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(mp);
+                Assert(m != null && m.enableInstancing, $"Material {mp} missing or GPU Instancing disabled.");
+            }
+
+            Debug.Log($"ENV_PERF_VERIFY_PASS: trees={treeCount}, totalTris={totalTris}, shadowCasters={shadowCasters}, lights={lights.Length}.");
         }
 
         private static Texture2D RenderCameraToTexture(Camera cam, int w, int h)

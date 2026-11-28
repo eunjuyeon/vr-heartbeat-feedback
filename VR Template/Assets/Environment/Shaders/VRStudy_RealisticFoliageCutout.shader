@@ -41,6 +41,7 @@ Shader "Custom/VRStudy/RealisticFoliageCutout"
         {
             float2 uv_MainTex;
             float4 color : COLOR;
+            float3 viewDir;
         };
 
         void vert(inout appdata_full v)
@@ -59,8 +60,9 @@ Shader "Custom/VRStudy/RealisticFoliageCutout"
         {
             fixed4 tex = tex2D(_MainTex, IN.uv_MainTex);
             fixed3 albedo = tex.rgb * IN.color.rgb * _Color.rgb;
+            float backLight = pow(saturate(dot(-_WorldSpaceLightPos0.xyz, normalize(IN.viewDir))), 3.0);
             o.Albedo = albedo;
-            o.Emission = albedo * _TranslucencyColor.rgb * _TranslucencyStrength;
+            o.Emission = albedo * _TranslucencyColor.rgb * (_TranslucencyStrength * (0.65 + 1.45 * backLight));
             o.Metallic = _Metallic;
             o.Smoothness = _Glossiness;
             o.Alpha = tex.a;

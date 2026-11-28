@@ -36,13 +36,15 @@ Shader "Custom/VRStudy/VertexColorGround"
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
+            float2 macroUv = IN.uv_MainTex * 0.13 + float2(0.37, 0.21);
             fixed3 microTex = tex2D(_MainTex, IN.uv_MainTex).rgb;
-            fixed3 macroTex = tex2D(_MainTex, IN.uv_MainTex * 0.17 + float2(0.37, 0.21)).rgb;
-            fixed3 combinedTex = microTex * 0.65 + macroTex * 0.35;
+            fixed3 macroTex = tex2D(_MainTex, macroUv).rgb;
+            fixed3 combinedTex = microTex * 0.62 + macroTex * 0.38;
             fixed3 detail = lerp(fixed3(1.0, 1.0, 1.0), combinedTex * 2.0, _DetailStrength);
 
-            half3 n = UnpackNormal(tex2D(_BumpMap, IN.uv_MainTex));
-            n.xy *= _BumpScale;
+            half3 nMicro = UnpackNormal(tex2D(_BumpMap, IN.uv_MainTex));
+            half3 nMacro = UnpackNormal(tex2D(_BumpMap, macroUv));
+            half3 n = half3((nMicro.xy + nMacro.xy * 0.45) * _BumpScale, nMicro.z);
             o.Normal = normalize(n);
 
             o.Albedo = IN.color.rgb * _Color.rgb * detail;

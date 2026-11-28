@@ -69,17 +69,21 @@ namespace VRHeartbeatStudy.Editor
             EnsureDirectories();
             System.Random rng = new System.Random(42071);
 
-            // 1. Procedural Textures & Normal Maps
-            Texture2D meadowTex = CreateAndSaveTexture("MeadowDetail.png", 512, 512, false, TextureWrapMode.Repeat, GenerateMeadowDetailTexture);
-            Texture2D meadowNormal = CreateAndSaveNormalMap("MeadowDetail_Normal.png", 512, 512, 3.2f, ComputeMeadowHeight);
+            // 1. Procedural Textures & Normal Maps (high-res + anisotropic for crisp VR ground/bark)
+            Texture2D meadowTex = CreateAndSaveTexture("MeadowDetail.png", 1024, 1024, false, TextureWrapMode.Repeat, GenerateMeadowDetailTexture);
+            Texture2D meadowNormal = CreateAndSaveNormalMap("MeadowDetail_Normal.png", 1024, 1024, 4.2f, ComputeMeadowHeight);
 
-            Texture2D birchTex = CreateAndSaveTexture("BirchBark.png", 512, 512, false, TextureWrapMode.Repeat, GenerateBirchBarkTexture);
-            Texture2D birchNormal = CreateAndSaveNormalMap("BirchBark_Normal.png", 512, 512, 3.6f, ComputeBirchBarkHeight);
+            Texture2D birchTex = CreateAndSaveTexture("BirchBark.png", 1024, 1024, false, TextureWrapMode.Repeat, GenerateBirchBarkTexture);
+            Texture2D birchNormal = CreateAndSaveNormalMap("BirchBark_Normal.png", 1024, 1024, 4.2f, ComputeBirchBarkHeight);
 
-            Texture2D pineTex = CreateAndSaveTexture("PineBark.png", 512, 512, false, TextureWrapMode.Repeat, GeneratePineBarkTexture);
-            Texture2D pineNormal = CreateAndSaveNormalMap("PineBark_Normal.png", 512, 512, 4.8f, ComputePineBarkHeight);
+            Texture2D pineTex = CreateAndSaveTexture("PineBark.png", 1024, 1024, false, TextureWrapMode.Repeat, GeneratePineBarkTexture);
+            Texture2D pineNormal = CreateAndSaveNormalMap("PineBark_Normal.png", 1024, 1024, 5.4f, ComputePineBarkHeight);
 
-            Texture2D rockNormal = CreateAndSaveNormalMap("MossyRock_Normal.png", 256, 256, 4.0f, ComputeRockHeight);
+            Texture2D rockTex = CreateAndSaveTexture("MossyRock.png", 512, 512, false, TextureWrapMode.Repeat, GenerateMossyRockTexture);
+            Texture2D rockNormal = CreateAndSaveNormalMap("MossyRock_Normal.png", 512, 512, 4.6f, ComputeRockHeight);
+
+            Texture2D woodTex = CreateAndSaveTexture("WeatheredWood.png", 512, 512, false, TextureWrapMode.Repeat, GenerateWeatheredWoodTexture);
+            Texture2D woodNormal = CreateAndSaveNormalMap("WeatheredWood_Normal.png", 512, 512, 3.6f, ComputeWeatheredWoodHeight);
 
             Texture2D birchLeafSprig = CreateAndSaveCutoutSprigTexture("BirchLeafSprig.png", 512, 512, GenerateBirchLeafSprigTexture);
             Texture2D oakLeafSprig = CreateAndSaveCutoutSprigTexture("OakLeafSprig.png", 512, 512, GenerateOakLeafSprigTexture);
@@ -93,12 +97,12 @@ namespace VRHeartbeatStudy.Editor
             Material groundMat = CreateOrUpdateMaterial("ClearingGroundMat.mat", "Custom/VRStudy/VertexColorGround", m =>
             {
                 m.SetTexture("_MainTex", meadowTex);
-                m.SetTextureScale("_MainTex", new Vector2(32f, 32f));
+                m.SetTextureScale("_MainTex", new Vector2(52f, 52f));
                 m.SetTexture("_BumpMap", meadowNormal);
-                m.SetTextureScale("_BumpMap", new Vector2(32f, 32f));
-                m.SetFloat("_BumpScale", 0.65f);
+                m.SetTextureScale("_BumpMap", new Vector2(52f, 52f));
+                m.SetFloat("_BumpScale", 0.85f);
                 m.SetColor("_Color", Color.white);
-                m.SetFloat("_DetailStrength", 0.42f);
+                m.SetFloat("_DetailStrength", 0.62f);
                 m.SetFloat("_Glossiness", 0.04f);
                 m.SetFloat("_Metallic", 0f);
             });
@@ -186,10 +190,10 @@ namespace VRHeartbeatStudy.Editor
             {
                 m.enableInstancing = true;
                 m.SetTexture("_MainTex", pineTex);
-                m.SetTextureScale("_MainTex", new Vector2(1.2f, 2.8f));
+                m.SetTextureScale("_MainTex", new Vector2(1.4f, 3.2f));
                 m.SetTexture("_BumpMap", pineNormal);
-                m.SetTextureScale("_BumpMap", new Vector2(1.2f, 2.8f));
-                m.SetFloat("_BumpScale", 1.05f);
+                m.SetTextureScale("_BumpMap", new Vector2(1.4f, 3.2f));
+                m.SetFloat("_BumpScale", 1.20f);
                 m.EnableKeyword("_NORMALMAP");
                 m.SetColor("_Color", Color.white);
                 m.SetFloat("_Glossiness", 0.08f);
@@ -199,27 +203,27 @@ namespace VRHeartbeatStudy.Editor
             Material mossyRockMat = CreateOrUpdateMaterial("MossyRockMat.mat", "Custom/VRStudy/VertexColorGround", m =>
             {
                 m.enableInstancing = true;
-                m.SetTexture("_MainTex", meadowTex);
-                m.SetTextureScale("_MainTex", new Vector2(3f, 3f));
+                m.SetTexture("_MainTex", rockTex);
+                m.SetTextureScale("_MainTex", new Vector2(3.5f, 3.5f));
                 m.SetTexture("_BumpMap", rockNormal);
-                m.SetTextureScale("_BumpMap", new Vector2(3f, 3f));
-                m.SetFloat("_BumpScale", 0.90f);
+                m.SetTextureScale("_BumpMap", new Vector2(3.5f, 3.5f));
+                m.SetFloat("_BumpScale", 1.05f);
                 m.SetColor("_Color", Color.white);
-                m.SetFloat("_DetailStrength", 0.28f);
-                m.SetFloat("_Glossiness", 0.12f);
+                m.SetFloat("_DetailStrength", 0.46f);
+                m.SetFloat("_Glossiness", 0.14f);
                 m.SetFloat("_Metallic", 0f);
             });
 
             Material weatheredWoodMat = CreateOrUpdateMaterial("WeatheredWoodMat.mat", "Standard", m =>
             {
                 m.enableInstancing = true;
-                m.SetTexture("_MainTex", pineTex);
-                m.SetTextureScale("_MainTex", new Vector2(1.5f, 1.5f));
-                m.SetTexture("_BumpMap", pineNormal);
-                m.SetTextureScale("_BumpMap", new Vector2(1.5f, 1.5f));
-                m.SetFloat("_BumpScale", 0.55f);
+                m.SetTexture("_MainTex", woodTex);
+                m.SetTextureScale("_MainTex", new Vector2(2.2f, 1.4f));
+                m.SetTexture("_BumpMap", woodNormal);
+                m.SetTextureScale("_BumpMap", new Vector2(2.2f, 1.4f));
+                m.SetFloat("_BumpScale", 0.72f);
                 m.EnableKeyword("_NORMALMAP");
-                m.SetColor("_Color", new Color(0.76f, 0.65f, 0.52f, 1f));
+                m.SetColor("_Color", new Color(0.84f, 0.74f, 0.62f, 1f));
                 m.SetFloat("_Glossiness", 0.14f);
                 m.SetFloat("_Metallic", 0f);
             });
@@ -229,10 +233,10 @@ namespace VRHeartbeatStudy.Editor
                 m.SetFloat("_SunDisk", 2f);
                 m.SetFloat("_SunSize", 0.045f);
                 m.SetFloat("_SunSizeConvergence", 6.0f);
-                m.SetFloat("_AtmosphereThickness", 0.88f);
-                m.SetColor("_SkyTint", new Color(0.45f, 0.70f, 0.95f, 1f));
-                m.SetColor("_GroundColor", new Color(0.28f, 0.38f, 0.22f, 1f));
-                m.SetFloat("_Exposure", 1.08f);
+                m.SetFloat("_AtmosphereThickness", 0.78f);
+                m.SetColor("_SkyTint", new Color(0.48f, 0.72f, 0.96f, 1f));
+                m.SetColor("_GroundColor", new Color(0.24f, 0.34f, 0.20f, 1f));
+                m.SetFloat("_Exposure", 1.05f);
             });
 
             Material sunShaftMat = CreateOrUpdateMaterial("SunShaftMat.mat", "Custom/VRStudy/SunShaft", m =>
@@ -338,10 +342,10 @@ namespace VRHeartbeatStudy.Editor
             GameObject sunGo = new GameObject("SunLight");
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = new Color(1.0f, 0.95f, 0.86f);
-            sun.intensity = 1.02f;
+            sun.color = new Color(1.0f, 0.95f, 0.87f);
+            sun.intensity = 1.12f;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.58f;
+            sun.shadowStrength = 0.62f;
             sun.shadowBias = 0.04f;
             sun.shadowNormalBias = 0.35f;
             sunGo.transform.rotation = Quaternion.Euler(38f, 132f, 0f);
@@ -349,13 +353,13 @@ namespace VRHeartbeatStudy.Editor
             RenderSettings.skybox = skyboxMat;
             RenderSettings.sun = sun;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.46f, 0.64f, 0.84f);
-            RenderSettings.ambientEquatorColor = new Color(0.38f, 0.48f, 0.32f);
+            RenderSettings.ambientSkyColor = new Color(0.48f, 0.66f, 0.86f);
+            RenderSettings.ambientEquatorColor = new Color(0.39f, 0.50f, 0.33f);
             RenderSettings.ambientGroundColor = new Color(0.18f, 0.22f, 0.14f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.70f, 0.82f, 0.90f);
-            RenderSettings.fogDensity = 0.0044f;
+            RenderSettings.fogColor = new Color(0.76f, 0.85f, 0.92f);
+            RenderSettings.fogDensity = 0.0052f;
 
             // Environment Root
             GameObject envRoot = new GameObject("ForestEnvironment");
@@ -523,6 +527,7 @@ namespace VRHeartbeatStudy.Editor
                 importer.alphaIsTransparency = alphaTransparency;
                 importer.wrapMode = wrapMode;
                 importer.filterMode = FilterMode.Bilinear;
+                importer.anisoLevel = wrapMode == TextureWrapMode.Repeat ? 4 : 1;
                 importer.mipmapEnabled = !alphaTransparency;
                 importer.SaveAndReimport();
             }
@@ -582,6 +587,7 @@ namespace VRHeartbeatStudy.Editor
                 importer.textureType = TextureImporterType.NormalMap;
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.filterMode = FilterMode.Bilinear;
+                importer.anisoLevel = 4;
                 importer.mipmapEnabled = true;
                 importer.SaveAndReimport();
             }
@@ -655,14 +661,26 @@ namespace VRHeartbeatStudy.Editor
                 for (int x = 0; x < w; x++)
                 {
                     float u = (float)x / w;
-                    float n1 = PeriodicValueNoise(u, v, 8, 11);
-                    float n2 = PeriodicValueNoise(u, v, 24, 29);
-                    float n3 = PeriodicValueNoise(u, v, 64, 71);
-                    float val = 0.50f + (n1 - 0.5f) * 0.16f + (n2 - 0.5f) * 0.14f + (n3 - 0.5f) * 0.10f;
-                    float warmShift = (n2 - 0.5f) * 0.03f;
-                    byte r = (byte)Mathf.Clamp(Mathf.RoundToInt((val + warmShift) * 255f), 0, 255);
-                    byte g = (byte)Mathf.Clamp(Mathf.RoundToInt((val + 0.01f) * 255f), 0, 255);
-                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt((val - warmShift) * 255f), 0, 255);
+                    float macroPatch = PeriodicValueNoise(u, v, 6, 11);
+                    float cloverPatch = PeriodicValueNoise(u, v, 18, 29);
+                    // Criss-crossed organic grass turf blades + fine soil flecks
+                    float strandA = PeriodicValueNoise(u * 2.4f + v * 0.6f, v * 0.45f, 36, 47);
+                    float strandB = PeriodicValueNoise(u * 0.50f, v * 2.6f - u * 0.55f, 40, 61);
+                    float microSpeck = PeriodicValueNoise(u, v, 96, 71);
+
+                    float blades = Mathf.Max(strandA, strandB);
+                    float turf = 0.44f
+                        + (macroPatch - 0.5f) * 0.14f
+                        + (cloverPatch - 0.5f) * 0.12f
+                        + (blades - 0.5f) * 0.20f
+                        + (microSpeck - 0.5f) * 0.08f;
+
+                    float warmSoil = Mathf.Clamp01((0.36f - cloverPatch) * 2.5f) * 0.045f;
+                    float lushGreen = Mathf.Clamp01((blades - 0.55f) * 2.2f) * 0.035f;
+
+                    byte r = (byte)Mathf.Clamp(Mathf.RoundToInt((turf + warmSoil - lushGreen * 0.3f) * 255f), 0, 255);
+                    byte g = (byte)Mathf.Clamp(Mathf.RoundToInt((turf + 0.025f + lushGreen) * 255f), 0, 255);
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt((turf - warmSoil * 0.6f - 0.02f) * 255f), 0, 255);
                     pixels[y * w + x] = new Color32(r, g, b, 255);
                 }
             }
@@ -677,20 +695,26 @@ namespace VRHeartbeatStudy.Editor
                 {
                     float u = (float)x / w;
                     float baseNoise = PeriodicValueNoise(u, v, 10, 103);
-                    float fineNoise = PeriodicValueNoise(u, v, 32, 211);
-                    // Horizontal lenticels stretched along U
-                    float lenticelField = PeriodicValueNoise(u * 0.35f, v * 3.5f, 16, 307);
-                    float band = Mathf.Clamp01((lenticelField - 0.68f) * 8.5f);
-                    float knotNoise = PeriodicValueNoise(u, v, 8, 409);
-                    float darkSpot = Mathf.Clamp01((knotNoise - 0.78f) * 7f) * 0.7f;
+                    float paperyGrain = PeriodicValueNoise(u * 0.6f, v * 4.5f, 28, 211);
+                    float microNoise = PeriodicValueNoise(u, v, 72, 239);
 
-                    float lum = 0.88f + (baseNoise - 0.5f) * 0.08f + (fineNoise - 0.5f) * 0.05f;
-                    lum = Mathf.Lerp(lum, 0.25f, Mathf.Max(band * 0.78f, darkSpot));
+                    // Fine horizontal lenticels + diamond bark fissures
+                    float lenticelField = PeriodicValueNoise(u * 0.25f, v * 4.5f, 20, 307);
+                    float fineLenticel = PeriodicValueNoise(u * 0.30f, v * 7.5f, 24, 331);
+                    float band = Mathf.Clamp01((lenticelField - 0.66f) * 9.0f);
+                    float thinBand = Mathf.Clamp01((fineLenticel - 0.72f) * 10.0f) * 0.55f;
 
-                    byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(lum * 252f), 0, 255);
-                    byte g = (byte)Mathf.Clamp(Mathf.RoundToInt((lum - 0.015f) * 246f), 0, 255);
-                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt((lum - 0.035f) * 234f), 0, 255);
-                    pixels[y * w + x] = new Color32(r, g, b, 255);
+                    float knotNoise = PeriodicValueNoise(u, v, 9, 409);
+                    float darkSpot = Mathf.Clamp01((knotNoise - 0.77f) * 7.5f) * 0.75f;
+
+                    float lum = 0.89f + (baseNoise - 0.5f) * 0.07f + (paperyGrain - 0.5f) * 0.06f + (microNoise - 0.5f) * 0.03f;
+                    lum = Mathf.Lerp(lum, 0.21f, Mathf.Max(Mathf.Max(band * 0.82f, thinBand), darkSpot));
+
+                    // Subtle moss/lichen tint near base of trunk
+                    float baseMoss = (1f - SmoothStep(0.02f, 0.22f, v)) * Mathf.Clamp01((PeriodicValueNoise(u, v, 12, 431) - 0.35f) * 1.8f);
+                    Color barkCol = new Color(lum * 0.985f, (lum - 0.015f) * 0.965f, (lum - 0.035f) * 0.920f, 1f);
+                    Color mossCol = new Color(0.28f, 0.36f, 0.20f, 1f);
+                    pixels[y * w + x] = (Color32)Color.Lerp(barkCol, mossCol, baseMoss * 0.60f);
                 }
             }
         }
@@ -703,13 +727,56 @@ namespace VRHeartbeatStudy.Editor
                 for (int x = 0; x < w; x++)
                 {
                     float u = (float)x / w;
-                    // Vertical furrowed pine/oak bark
-                    float furrow = PeriodicValueNoise(u * 2.2f, v * 0.45f, 14, 503);
-                    float plate = PeriodicValueNoise(u, v, 28, 607);
-                    float grain = PeriodicValueNoise(u * 1.5f, v, 48, 709);
-                    float t = Mathf.Clamp01(furrow * 0.65f + plate * 0.25f + grain * 0.10f);
+                    // Deep vertical furrowed pine/oak bark with scaly ridges
+                    float furrow = PeriodicValueNoise(u * 2.4f, v * 0.42f, 16, 503);
+                    float plate = PeriodicValueNoise(u * 1.1f, v * 1.4f, 28, 607);
+                    float grain = PeriodicValueNoise(u * 1.8f, v * 0.8f, 64, 709);
+                    float fissure = Mathf.Clamp01((0.46f - furrow) * 3.8f);
+                    float t = Mathf.Clamp01(furrow * 0.55f + plate * 0.30f + grain * 0.15f);
 
-                    Color c = Color.Lerp(new Color(0.18f, 0.12f, 0.09f), new Color(0.40f, 0.28f, 0.18f), t);
+                    Color ridgeCol = Color.Lerp(new Color(0.26f, 0.18f, 0.13f), new Color(0.45f, 0.33f, 0.23f), t);
+                    Color creviceCol = new Color(0.14f, 0.09f, 0.07f);
+                    Color c = Color.Lerp(ridgeCol, creviceCol, fissure * 0.72f);
+                    pixels[y * w + x] = (Color32)c;
+                }
+            }
+        }
+
+        private static void GenerateMossyRockTexture(Color32[] pixels, int w, int h)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                float v = (float)y / h;
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (float)x / w;
+                    float macro = PeriodicValueNoise(u, v, 8, 811);
+                    float speckle = PeriodicValueNoise(u, v, 48, 827);
+                    float fine = PeriodicValueNoise(u, v, 96, 853);
+                    float mossPatch = PeriodicValueNoise(u, v, 14, 877);
+
+                    float lum = 0.54f + (macro - 0.5f) * 0.20f + (speckle - 0.5f) * 0.14f + (fine - 0.5f) * 0.08f;
+                    Color granite = new Color(lum, lum * 0.99f, lum * 0.96f, 1f);
+                    Color lichen = new Color(0.40f, 0.48f, 0.32f, 1f);
+                    float mossMask = Mathf.Clamp01((mossPatch - 0.60f) * 2.8f);
+                    pixels[y * w + x] = (Color32)Color.Lerp(granite, lichen, mossMask * 0.55f);
+                }
+            }
+        }
+
+        private static void GenerateWeatheredWoodTexture(Color32[] pixels, int w, int h)
+        {
+            for (int y = 0; y < h; y++)
+            {
+                float v = (float)y / h;
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (float)x / w;
+                    float grain = PeriodicValueNoise(u * 0.35f, v * 3.8f, 24, 911);
+                    float fineFiber = PeriodicValueNoise(u * 0.45f, v * 7.5f, 48, 929);
+                    float ring = 0.5f + 0.5f * Mathf.Sin((v * 14f + grain * 4.5f) * Mathf.PI);
+                    float t = Mathf.Clamp01(grain * 0.50f + fineFiber * 0.30f + ring * 0.20f);
+                    Color c = Color.Lerp(new Color(0.32f, 0.24f, 0.17f), new Color(0.54f, 0.44f, 0.34f), t);
                     pixels[y * w + x] = (Color32)c;
                 }
             }
@@ -760,34 +827,42 @@ namespace VRHeartbeatStudy.Editor
 
         private static float ComputeMeadowHeight(float u, float v)
         {
-            float n1 = PeriodicValueNoise(u, v, 12, 17);
-            float n2 = PeriodicValueNoise(u, v, 36, 43);
-            float n3 = PeriodicValueNoise(u, v, 84, 97);
-            return n1 * 0.45f + n2 * 0.35f + n3 * 0.20f;
+            float n1 = PeriodicValueNoise(u, v, 14, 17);
+            float strandA = PeriodicValueNoise(u * 2.4f + v * 0.6f, v * 0.45f, 36, 47);
+            float strandB = PeriodicValueNoise(u * 0.50f, v * 2.6f - u * 0.55f, 40, 61);
+            float fine = PeriodicValueNoise(u, v, 96, 97);
+            return n1 * 0.30f + Mathf.Max(strandA, strandB) * 0.48f + fine * 0.22f;
         }
 
         private static float ComputeBirchBarkHeight(float u, float v)
         {
-            float basePapery = PeriodicValueNoise(u * 0.4f, v * 2.5f, 12, 109);
-            float lenticelField = PeriodicValueNoise(u * 0.35f, v * 3.5f, 16, 307);
-            float groove = Mathf.Clamp01((lenticelField - 0.68f) * 8.5f);
-            return basePapery * 0.65f - groove * 0.45f + PeriodicValueNoise(u, v, 36, 223) * 0.15f;
+            float basePapery = PeriodicValueNoise(u * 0.4f, v * 3.2f, 16, 109);
+            float lenticelField = PeriodicValueNoise(u * 0.25f, v * 4.5f, 20, 307);
+            float groove = Mathf.Clamp01((lenticelField - 0.66f) * 9.0f);
+            return basePapery * 0.60f - groove * 0.50f + PeriodicValueNoise(u, v, 64, 223) * 0.18f;
         }
 
         private static float ComputePineBarkHeight(float u, float v)
         {
-            float furrow = PeriodicValueNoise(u * 2.2f, v * 0.45f, 14, 503);
-            float plate = PeriodicValueNoise(u, v, 28, 607);
-            float fine = PeriodicValueNoise(u * 1.6f, v * 0.9f, 52, 719);
-            return furrow * 0.65f + plate * 0.25f + fine * 0.10f;
+            float furrow = PeriodicValueNoise(u * 2.4f, v * 0.42f, 16, 503);
+            float plate = PeriodicValueNoise(u * 1.1f, v * 1.4f, 28, 607);
+            float fine = PeriodicValueNoise(u * 1.8f, v * 0.8f, 64, 719);
+            return furrow * 0.62f + plate * 0.25f + fine * 0.13f;
         }
 
         private static float ComputeRockHeight(float u, float v)
         {
             float crag = PeriodicValueNoise(u, v, 8, 811);
-            float grain = PeriodicValueNoise(u, v, 24, 827);
-            float fine = PeriodicValueNoise(u, v, 64, 853);
-            return crag * 0.55f + grain * 0.30f + fine * 0.15f;
+            float grain = PeriodicValueNoise(u, v, 32, 827);
+            float fine = PeriodicValueNoise(u, v, 84, 853);
+            return crag * 0.52f + grain * 0.30f + fine * 0.18f;
+        }
+
+        private static float ComputeWeatheredWoodHeight(float u, float v)
+        {
+            float grain = PeriodicValueNoise(u * 0.35f, v * 3.8f, 24, 911);
+            float fiber = PeriodicValueNoise(u * 0.45f, v * 7.5f, 48, 929);
+            return grain * 0.62f + fiber * 0.38f;
         }
 
         private static void GenerateCloudClusterTexture(Color32[] pixels, int w, int h)
@@ -860,24 +935,26 @@ namespace VRHeartbeatStudy.Editor
             System.Random rng = new System.Random(1901);
             for (int b = 0; b < branchStarts.Length; b++)
             {
-                int leavesOnBranch = 4;
+                int leavesOnBranch = 5;
                 for (int l = 0; l < leavesOnBranch; l++)
                 {
-                    float t = Mathf.Lerp(0.28f, 1.0f, (float)l / (leavesOnBranch - 1));
+                    float t = Mathf.Lerp(0.22f, 1.0f, (float)l / (leavesOnBranch - 1));
                     Vector2 origin = Vector2.Lerp(branchStarts[b], branchEnds[b], t);
                     Vector2 dir = (branchEnds[b] - branchStarts[b]).normalized;
                     float side = (l % 2 == 0) ? 1f : -1f;
                     Vector2 leafDir = (dir * 0.7f + new Vector2(-dir.y, dir.x) * side * 0.75f).normalized;
-                    float len = 0.13f + (float)rng.NextDouble() * 0.045f;
-                    float wid = len * 0.72f;
-                    Color baseCol = Color.Lerp(new Color(0.42f, 0.66f, 0.20f), new Color(0.62f, 0.80f, 0.28f), (float)rng.NextDouble());
+                    float len = 0.135f + (float)rng.NextDouble() * 0.045f;
+                    float wid = len * 0.74f;
+                    Color baseCol = Color.Lerp(new Color(0.40f, 0.64f, 0.19f), new Color(0.64f, 0.82f, 0.29f), (float)rng.NextDouble());
                     DrawBotanicalLeaf(pixels, w, h, origin, leafDir, len, wid, serrationAmp: 0.08f, baseCol);
                 }
             }
-            // Apical tip leaves
-            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.50f, 0.82f), new Vector2(0.04f, 0.99f).normalized, 0.15f, 0.105f, 0.08f, new Color(0.58f, 0.78f, 0.26f));
-            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.47f, 0.76f), new Vector2(-0.45f, 0.89f).normalized, 0.14f, 0.095f, 0.08f, new Color(0.50f, 0.72f, 0.23f));
-            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.53f, 0.76f), new Vector2(0.48f, 0.88f).normalized, 0.14f, 0.095f, 0.08f, new Color(0.54f, 0.75f, 0.24f));
+            // Apical & central fill leaves
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.50f, 0.82f), new Vector2(0.04f, 0.99f).normalized, 0.155f, 0.110f, 0.08f, new Color(0.58f, 0.78f, 0.26f));
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.47f, 0.76f), new Vector2(-0.45f, 0.89f).normalized, 0.145f, 0.100f, 0.08f, new Color(0.50f, 0.72f, 0.23f));
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.53f, 0.76f), new Vector2(0.48f, 0.88f).normalized, 0.145f, 0.100f, 0.08f, new Color(0.54f, 0.75f, 0.24f));
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.50f, 0.50f), new Vector2(-0.18f, 0.98f).normalized, 0.13f, 0.095f, 0.08f, new Color(0.46f, 0.69f, 0.21f));
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.50f, 0.36f), new Vector2(0.22f, 0.97f).normalized, 0.13f, 0.095f, 0.08f, new Color(0.44f, 0.67f, 0.20f));
         }
 
         private static void GenerateOakLeafSprigTexture(Color32[] pixels, int w, int h)
@@ -908,21 +985,22 @@ namespace VRHeartbeatStudy.Editor
             System.Random rng = new System.Random(2025);
             for (int b = 0; b < starts.Length; b++)
             {
-                for (int l = 0; l < 4; l++)
+                for (int l = 0; l < 5; l++)
                 {
-                    float t = Mathf.Lerp(0.35f, 1.0f, (float)l / 3f);
+                    float t = Mathf.Lerp(0.24f, 1.0f, (float)l / 4f);
                     Vector2 origin = Vector2.Lerp(starts[b], ends[b], t);
                     Vector2 dir = (ends[b] - starts[b]).normalized;
                     float side = (l % 2 == 0) ? 1f : -1f;
                     Vector2 leafDir = (dir * 0.65f + new Vector2(-dir.y, dir.x) * side * 0.78f).normalized;
-                    float len = 0.16f + (float)rng.NextDouble() * 0.05f;
-                    float wid = len * 0.62f;
-                    Color baseCol = Color.Lerp(new Color(0.26f, 0.50f, 0.16f), new Color(0.46f, 0.68f, 0.23f), (float)rng.NextDouble());
+                    float len = 0.165f + (float)rng.NextDouble() * 0.05f;
+                    float wid = len * 0.64f;
+                    Color baseCol = Color.Lerp(new Color(0.24f, 0.48f, 0.15f), new Color(0.48f, 0.70f, 0.24f), (float)rng.NextDouble());
                     DrawBotanicalLeaf(pixels, w, h, origin, leafDir, len, wid, serrationAmp: 0.14f, baseCol);
                 }
             }
-            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.50f, 0.80f), new Vector2(0f, 1f), 0.18f, 0.11f, 0.14f, new Color(0.42f, 0.65f, 0.21f));
-            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.56f, 0.76f), new Vector2(0.55f, 0.84f).normalized, 0.16f, 0.10f, 0.14f, new Color(0.36f, 0.59f, 0.19f));
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.50f, 0.80f), new Vector2(0f, 1f), 0.18f, 0.115f, 0.14f, new Color(0.42f, 0.65f, 0.21f));
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.56f, 0.76f), new Vector2(0.55f, 0.84f).normalized, 0.165f, 0.105f, 0.14f, new Color(0.36f, 0.59f, 0.19f));
+            DrawBotanicalLeaf(pixels, w, h, new Vector2(0.50f, 0.46f), new Vector2(0.15f, 0.99f).normalized, 0.155f, 0.10f, 0.14f, new Color(0.30f, 0.54f, 0.17f));
         }
 
         private static void GeneratePineNeedleBoughTexture(Color32[] pixels, int w, int h)
@@ -1179,12 +1257,13 @@ namespace VRHeartbeatStudy.Editor
                     float r = Mathf.Sqrt(x * x + z * z);
 
                     float patch = 0.5f + 0.5f * Mathf.Sin(x * 0.16f + 0.4f) * Mathf.Cos(z * 0.14f - 0.7f);
-                    Color meadow = Color.Lerp(sunlitMeadow, goldenMeadow, patch * 0.85f);
+                    float finePatch = 0.5f + 0.5f * Mathf.Sin(x * 0.42f - 0.9f) * Mathf.Cos(z * 0.38f + 0.5f);
+                    Color meadow = Color.Lerp(sunlitMeadow, goldenMeadow, patch * 0.70f + finePatch * 0.25f);
 
-                    float centerMask = 1f - SmoothStep(1.2f, 4.2f, r);
-                    meadow = Color.Lerp(meadow, warmClearing, centerMask * 0.22f);
+                    float centerMask = 1f - SmoothStep(1.2f, 4.4f, r);
+                    meadow = Color.Lerp(meadow, warmClearing, centerMask * 0.26f);
 
-                    float forestMask = SmoothStep(14.5f, 34.0f, r);
+                    float forestMask = SmoothStep(13.5f, 32.0f, r);
                     Color finalCol = Color.Lerp(meadow, forestMoss, forestMask);
 
                     mb.Verts.Add(new Vector3(x, y, z));
@@ -1704,15 +1783,16 @@ namespace VRHeartbeatStudy.Editor
                 for (int gz = 0; gz < gridCount; gz++)
                     buckets[gx, gz] = MeshBuilder.Create();
 
-            Color baseDark = new Color(0.18f, 0.34f, 0.11f, 0.0f);
-            Color tipBright = new Color(0.38f, 0.57f, 0.19f, 1.0f);
-            Color tipGold = new Color(0.46f, 0.61f, 0.21f, 1.0f);
+            Color baseDark = new Color(0.15f, 0.30f, 0.10f, 0.0f);
+            Color tipBright = new Color(0.37f, 0.56f, 0.19f, 1.0f);
+            Color tipGold = new Color(0.47f, 0.62f, 0.21f, 1.0f);
 
-            const int tuftCount = 2400;
+            const int tuftCount = 4000;
             for (int i = 0; i < tuftCount; i++)
             {
                 float angle = (float)(rng.NextDouble() * Math.PI * 2.0);
-                float dist = Mathf.Lerp(2.15f, 28.0f, Mathf.Pow((float)rng.NextDouble(), 0.78f));
+                // Denser near/mid meadow (2..18 m) with soft taper out to 28 m
+                float dist = Mathf.Lerp(2.0f, 28.0f, Mathf.Pow((float)rng.NextDouble(), 0.92f));
                 float x = Mathf.Cos(angle) * dist;
                 float z = Mathf.Sin(angle) * dist;
                 float y = SampleGroundHeight(x, z);
@@ -1721,20 +1801,25 @@ namespace VRHeartbeatStudy.Editor
                 int bz = Mathf.Clamp(Mathf.FloorToInt((z - minCoord) / chunkSpan), 0, gridCount - 1);
                 MeshBuilder mb = buckets[bx, bz];
 
-                int blades = 3;
-                float tuftHeight = 0.26f + (float)rng.NextDouble() * 0.18f;
-                Color tip = Color.Lerp(tipBright, tipGold, (float)rng.NextDouble() * 0.50f);
+                int blades = 4;
+                float tuftHeight = 0.22f + (float)rng.NextDouble() * 0.22f;
+                Color tip = Color.Lerp(tipBright, tipGold, (float)rng.NextDouble() * 0.55f);
 
                 for (int b = 0; b < blades; b++)
                 {
                     float yaw = (float)rng.NextDouble() * 360f;
-                    float bend = 0.06f + (float)rng.NextDouble() * 0.09f;
+                    float bend = 0.05f + (float)rng.NextDouble() * 0.09f;
+                    Vector3 bladeOffset = new Vector3(
+                        (float)(rng.NextDouble() - 0.5) * 0.10f,
+                        0f,
+                        (float)(rng.NextDouble() - 0.5) * 0.10f
+                    );
                     AddArchedBlade(
                         mb,
-                        new Vector3(x, y - 0.02f, z),
+                        new Vector3(x + bladeOffset.x, y - 0.02f, z + bladeOffset.z),
                         Quaternion.Euler(0f, yaw, 0f),
-                        0.068f,
-                        tuftHeight,
+                        0.052f,
+                        tuftHeight * (0.85f + (float)rng.NextDouble() * 0.30f),
                         bend,
                         2,
                         baseDark,
@@ -1773,32 +1858,54 @@ namespace VRHeartbeatStudy.Editor
             Color stemTop = new Color(0.28f, 0.46f, 0.16f, 0.9f);
             Color[] flowerColors =
             {
-                new Color(0.76f, 0.74f, 0.68f, 1.0f), // Soft daisy white (non-clipping in Gamma)
-                new Color(0.78f, 0.64f, 0.14f, 1.0f), // Warm buttercup yellow
-                new Color(0.54f, 0.48f, 0.78f, 1.0f)  // Wildflower lavender
+                new Color(0.78f, 0.76f, 0.70f, 1.0f), // Soft daisy white (non-clipping in Gamma)
+                new Color(0.80f, 0.66f, 0.14f, 1.0f), // Warm buttercup yellow
+                new Color(0.56f, 0.50f, 0.80f, 1.0f), // Wildflower lavender
+                new Color(0.76f, 0.50f, 0.62f, 1.0f)  // Soft meadow clover rose
             };
 
-            const int flowerCount = 280;
+            const int clusterCount = 18;
+            Vector2[] clusterCenters = new Vector2[clusterCount];
+            for (int c = 0; c < clusterCount; c++)
+            {
+                float a = ((float)c / clusterCount) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.25f;
+                float r = Mathf.Lerp(3.6f, 20.5f, (float)rng.NextDouble());
+                clusterCenters[c] = new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+            }
+
+            const int flowerCount = 460;
             for (int i = 0; i < flowerCount; i++)
             {
-                float angle = (float)(rng.NextDouble() * Math.PI * 2.0);
-                float dist = Mathf.Lerp(2.8f, 23.0f, (float)rng.NextDouble());
-                float x = Mathf.Cos(angle) * dist;
-                float z = Mathf.Sin(angle) * dist;
+                float x, z;
+                if (i < 320)
+                {
+                    Vector2 cc = clusterCenters[i % clusterCount];
+                    float ca = (float)(rng.NextDouble() * Math.PI * 2.0);
+                    float cr = (float)rng.NextDouble() * 2.6f;
+                    x = cc.x + Mathf.Cos(ca) * cr;
+                    z = cc.y + Mathf.Sin(ca) * cr;
+                }
+                else
+                {
+                    float angle = (float)(rng.NextDouble() * Math.PI * 2.0);
+                    float dist = Mathf.Lerp(2.8f, 23.0f, (float)rng.NextDouble());
+                    x = Mathf.Cos(angle) * dist;
+                    z = Mathf.Sin(angle) * dist;
+                }
                 float y = SampleGroundHeight(x, z);
 
                 int bx = Mathf.Clamp(Mathf.FloorToInt((x - minCoord) / chunkSpan), 0, gridCount - 1);
                 int bz = Mathf.Clamp(Mathf.FloorToInt((z - minCoord) / chunkSpan), 0, gridCount - 1);
                 MeshBuilder mb = buckets[bx, bz];
 
-                float stemH = 0.24f + (float)rng.NextDouble() * 0.15f;
+                float stemH = 0.22f + (float)rng.NextDouble() * 0.16f;
                 float yaw = (float)rng.NextDouble() * 360f;
                 Vector3 pos = new Vector3(x, y - 0.01f, z);
-                AddArchedBlade(mb, pos, Quaternion.Euler(0f, yaw, 0f), 0.025f, stemH, 0.04f, 2, stemBase, stemTop);
+                AddArchedBlade(mb, pos, Quaternion.Euler(0f, yaw, 0f), 0.024f, stemH, 0.04f, 2, stemBase, stemTop);
 
                 Color petalCol = flowerColors[i % flowerColors.Length];
                 Vector3 blossomCenter = pos + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, stemH, 0.04f);
-                AddFlowerBlossom(mb, blossomCenter, 0.055f + (float)rng.NextDouble() * 0.020f, petalCol);
+                AddFlowerBlossom(mb, blossomCenter, 0.052f + (float)rng.NextDouble() * 0.022f, petalCol);
             }
 
             List<Mesh> result = new List<Mesh>();
@@ -2131,20 +2238,25 @@ namespace VRHeartbeatStudy.Editor
 
             List<Vector2> placed = new List<Vector2>();
 
-            // Curated inner clearing framing ring (sunlit birches & oaks; forward corridor kept open to 23m+)
+            // Inner sunlit clearing framing ring (birches & oaks; forward corridor kept open to 23 m+)
             PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
-                targetCount: 16, rMin: 15.2f, rMax: 22.5f, forwardMinDist: 23.5f, minSpacing: 4.5f,
-                scaleMin: 0.90f, scaleMax: 1.18f, castShadows: true, birchBias: 0.55f);
+                targetCount: 24, rMin: 14.8f, rMax: 22.5f, forwardMinDist: 23.0f, minSpacing: 3.8f,
+                scaleMin: 0.90f, scaleMax: 1.18f, castShadows: true, birchBias: 0.50f);
 
-            // Mid forest ring (lush mix)
+            // Mid-near shadowed woodland ring
             PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
-                targetCount: 58, rMin: 22.5f, rMax: 42.0f, forwardMinDist: 24.5f, minSpacing: 4.2f,
-                scaleMin: 0.95f, scaleMax: 1.32f, castShadows: true, birchBias: 0.30f);
+                targetCount: 46, rMin: 22.0f, rMax: 31.0f, forwardMinDist: 24.5f, minSpacing: 3.4f,
+                scaleMin: 0.95f, scaleMax: 1.30f, castShadows: true, birchBias: 0.30f);
 
-            // Outer hillside backdrop ring (enclosing silhouette, no horizon void, shadows off for mobile GPU budget)
+            // Mid-far lush woodland ring (no shadow-pass cost for Quest 3S 90 Hz headroom)
             PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
-                targetCount: 84, rMin: 40.0f, rMax: 72.0f, forwardMinDist: 34.0f, minSpacing: 4.2f,
-                scaleMin: 1.20f, scaleMax: 1.75f, castShadows: false, birchBias: 0.22f);
+                targetCount: 70, rMin: 30.0f, rMax: 44.0f, forwardMinDist: 25.5f, minSpacing: 3.4f,
+                scaleMin: 1.05f, scaleMax: 1.42f, castShadows: false, birchBias: 0.28f);
+
+            // Outer hillside forest backdrop ring (closes horizon gaps completely, zero shadow cost)
+            PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
+                targetCount: 175, rMin: 42.0f, rMax: 78.0f, forwardMinDist: 29.0f, minSpacing: 3.5f,
+                scaleMin: 1.25f, scaleMax: 1.90f, castShadows: false, birchBias: 0.22f);
         }
 
         private static void PlaceTreeRing(
@@ -2289,11 +2401,11 @@ namespace VRHeartbeatStudy.Editor
                 }
             }
 
-            // Lush border shrubs along clearing edge (avoiding central forward cone)
-            for (int b = 0; b < 18; b++)
+            // Lush border shrubs along clearing edge (avoiding central forward cone; shadows off > 18m)
+            for (int b = 0; b < 36; b++)
             {
-                float angle = ((float)b / 18f) * Mathf.PI * 2f + 0.17f;
-                float r = 13.5f + (float)(rng.NextDouble() * 5.0);
+                float angle = ((float)b / 36f) * Mathf.PI * 2f + 0.14f;
+                float r = 13.5f + (float)(rng.NextDouble() * 8.5);
                 float bx = Mathf.Sin(angle) * r;
                 float bz = Mathf.Cos(angle) * r;
                 if (IsInForwardVistaCorridor(bx, bz, 20f)) continue;
@@ -2303,9 +2415,32 @@ namespace VRHeartbeatStudy.Editor
                 bushGo.isStatic = true;
                 bushGo.transform.position = new Vector3(bx, SampleGroundHeight(bx, bz) - 0.05f, bz);
                 bushGo.transform.rotation = Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f);
-                bushGo.transform.localScale = Vector3.one * (0.95f + (float)rng.NextDouble() * 0.65f);
+                bushGo.transform.localScale = Vector3.one * (0.90f + (float)rng.NextDouble() * 0.75f);
                 bushGo.AddComponent<MeshFilter>().sharedMesh = bushMesh;
-                bushGo.AddComponent<MeshRenderer>().sharedMaterial = foliageMat;
+                MeshRenderer bMr = bushGo.AddComponent<MeshRenderer>();
+                bMr.sharedMaterial = foliageMat;
+                if (r > 18.0f) bMr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            // Perimeter forest ferns to soften tree-base transitions
+            for (int f = 0; f < 16; f++)
+            {
+                float angle = ((float)f / 16f) * Mathf.PI * 2f + 0.22f;
+                float r = 13.0f + (float)(rng.NextDouble() * 6.5);
+                float fx = Mathf.Sin(angle) * r;
+                float fz = Mathf.Cos(angle) * r;
+                if (IsInForwardVistaCorridor(fx, fz, 19.5f)) continue;
+
+                GameObject edgeFern = new GameObject($"EdgeFern_{f}");
+                edgeFern.transform.SetParent(propsRoot.transform);
+                edgeFern.isStatic = true;
+                edgeFern.transform.position = new Vector3(fx, SampleGroundHeight(fx, fz), fz);
+                edgeFern.transform.rotation = Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f);
+                edgeFern.transform.localScale = Vector3.one * (0.85f + (float)rng.NextDouble() * 0.45f);
+                edgeFern.AddComponent<MeshFilter>().sharedMesh = fernMesh;
+                MeshRenderer efMr = edgeFern.AddComponent<MeshRenderer>();
+                efMr.sharedMaterial = grassMat;
+                efMr.shadowCastingMode = ShadowCastingMode.Off;
             }
 
             // Weathered Fallen Log (left clearing midground)
