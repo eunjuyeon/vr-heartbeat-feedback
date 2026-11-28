@@ -999,7 +999,7 @@ namespace VRHeartbeatStudy
             GUILayout.BeginHorizontal();
             GUILayout.Label(
                 $"<b>Block {CurrentTrialIndex + 1}/{PlannedTrialCount}</b> ({cond.Modality})  |  " +
-                $"<b>Phase:</b> {(isBaseline ? "Baseline" : "Audio-Feedback")}  |  " +
+                $"<b>Phase:</b> {(isBaseline ? "Baseline" : $"{cond.Modality}-Feedback")}  |  " +
                 $"<b>Epoche:</b> {(CurrentEpochIndex >= 0 ? $"T{CurrentEpochIndex}" : "-")}  |  " +
                 $"<b>Rest:</b> {remaining:F0}s  |  <b>Puls:</b> {bpm} BPM {beatDot}",
                 _labelStyle
@@ -1269,7 +1269,7 @@ namespace VRHeartbeatStudy
 
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("Audio Sound:", _labelStyle, GUILayout.Width(82));
-                string[] clipNames = { "Deep", "Stetho", "SubThump" };
+                string[] clipNames = { "Organic", "Stethoscope", "Warm" };
                 for (int i = 0; i < clipNames.Length; i++)
                 {
                     if (GUILayout.Toggle(feedbackController.SelectedClipIndex == i, clipNames[i], GUI.skin.button))
@@ -1278,6 +1278,25 @@ namespace VRHeartbeatStudy
                         {
                             feedbackController.SelectHeartbeatClip(i);
                         }
+                    }
+                }
+                GUILayout.EndHorizontal();
+
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"Audio Vol ({Mathf.RoundToInt(feedbackController.audioVolume * 100f)}%):", _labelStyle, GUILayout.Width(115));
+                feedbackController.audioVolume = GUILayout.HorizontalSlider(feedbackController.audioVolume, 0f, 1f);
+                if (GUILayout.Button("Test Beat", GUILayout.Width(76), GUILayout.Height(20)))
+                {
+                    float testBpm = (polarReceiver != null && polarReceiver.IsReceivingData && polarReceiver.TrueBpm > 20)
+                        ? polarReceiver.TrueBpm
+                        : feedbackController.simulatedBpm;
+                    if (feedbackController.audioEngine != null)
+                    {
+                        feedbackController.audioEngine.TriggerHeartbeat(testBpm, feedbackController.audioVolume);
+                    }
+                    else
+                    {
+                        feedbackController.TriggerManualBeat();
                     }
                 }
                 GUILayout.EndHorizontal();
