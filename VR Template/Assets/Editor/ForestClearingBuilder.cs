@@ -69,7 +69,8 @@ namespace VRHeartbeatStudy.Editor
             EnsureDirectories();
             System.Random rng = new System.Random(42071);
 
-            // 1. Procedural Textures & Normal Maps (high-res + anisotropic for crisp VR ground/bark)
+            // 1. Procedural Textures & Normal Maps (high-res + anisotropic for crisp VR ground/bark) & Audio Importers
+            ConfigureHeartbeatAudioImporters();
             Texture2D meadowTex = CreateAndSaveTexture("MeadowDetail.png", 1024, 1024, false, TextureWrapMode.Repeat, GenerateMeadowDetailTexture);
             Texture2D meadowNormal = CreateAndSaveNormalMap("MeadowDetail_Normal.png", 1024, 1024, 4.2f, ComputeMeadowHeight);
 
@@ -428,6 +429,39 @@ namespace VRHeartbeatStudy.Editor
             AssetDatabase.SaveAssets();
 
             Debug.Log($"[ForestClearingBuilder] Built and saved '{ScenePath}' successfully.");
+        }
+
+        private static void ConfigureHeartbeatAudioImporters()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Resources/Audio/Heartbeats" });
+            foreach (string guid in guids)
+            {
+                string assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                AudioImporter importer = AssetImporter.GetAtPath(assetPath) as AudioImporter;
+                if (importer == null) continue;
+
+                bool changed = false;
+                if (!importer.forceToMono)
+                {
+                    importer.forceToMono = true;
+                    changed = true;
+                }
+
+                AudioImporterSampleSettings settings = importer.defaultSampleSettings;
+                if (settings.loadType != AudioClipLoadType.DecompressOnLoad ||
+                    settings.compressionFormat != AudioCompressionFormat.PCM)
+                {
+                    settings.loadType = AudioClipLoadType.DecompressOnLoad;
+                    settings.compressionFormat = AudioCompressionFormat.PCM;
+                    importer.defaultSampleSettings = settings;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    importer.SaveAndReimport();
+                }
+            }
         }
 
         private static void EnsureDirectories()
@@ -2753,12 +2787,15 @@ namespace VRHeartbeatStudy.Editor
             AudioSource hbAudio = feedbackGo.AddComponent<AudioSource>();
             hbAudio.playOnAwake = false;
             hbAudio.spatialBlend = 0f;
+            HeartbeatAudioEngine audioEngine = feedbackGo.AddComponent<HeartbeatAudioEngine>();
+            audioEngine.SelectProfile(HeartbeatAudioProfile.Organic_ElevenLabs);
             HeartbeatFeedbackController feedback = feedbackGo.AddComponent<HeartbeatFeedbackController>();
             feedback.activeModality = FeedbackModality.None_Baseline;
             feedback.activeSpeed = FeedbackSpeed.Real_Normal;
             feedback.fasterOffsetPercent = 0.20f;
             feedback.polarReceiver = receiver;
             feedback.heartbeatAudioSource = hbAudio;
+            feedback.audioEngine = audioEngine;
             feedback.peripheralVignette = peripheralVignette;
             feedback.visualHeartRoot = null;
             feedback.visualHeartRenderer = null;

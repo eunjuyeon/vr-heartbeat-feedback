@@ -9,7 +9,7 @@ Dieser Leitfaden beschreibt den kompletten Ablauf der empirischen Datenerhebung 
 - **Design:** $3 \times 2$ Within-Subjects faktorielles Design + Zeitfaktor (`7` Epochen pro Bedingung)
 - **Faktor A — Feedback-Modalität (3 Stufen):**
   1. `Visual`: Game-Style periphere Puls-Vignette am äußeren Sichtfeldrand (`PeripheralHeartbeatVignette`, zentrales Blickfeld bleibt komplett frei)
-  2. `Audio`: Naturalistischer Lub-Dub-Herzschlag-Sound
+  2. `Audio`: Naturalistischer Lub-Dub-Herzschlag-Sound über `HeartbeatAudioEngine` (sample-genaues `AudioSettings.dspTime`-Scheduling, BPM-adaptives S1→S2-Systolenintervall nach Weissler, 6-fach Round-Robin in 3 Profilen: `Organic_ElevenLabs` Standard, `Stethoscope_PhysioNet` klinisch, `Interoceptive_Warm`)
   3. `Haptic`: Dual-Pulse-Vibration auf den Meta Quest Touch Plus Controllern
 - **Faktor B — Frequenzmanipulation (2 Stufen):**
   1. `Real_Normal (0%)`: Prädiktiv R-Peak-phasengekoppeltes Echtzeit-Feedback ohne Drift

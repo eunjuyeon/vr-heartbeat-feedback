@@ -35,6 +35,7 @@ namespace VRHeartbeatStudy
         public PolarUDPReceiver polarReceiver;
         public AudioSource heartbeatAudioSource;
         public PeripheralHeartbeatVignette peripheralVignette;
+        public HeartbeatAudioEngine audioEngine;
         public Transform visualHeartRoot;
         public Renderer visualHeartRenderer;
 
@@ -45,13 +46,14 @@ namespace VRHeartbeatStudy
 
         public string[] AvailableHeartbeatClipPaths { get; } =
         {
-            "Audio/Heartbeats/Heartbeat_1_Internal_Deep",
-            "Audio/Heartbeats/Heartbeat_2_Stethoscope_Real",
-            "Audio/Heartbeats/Heartbeat_3_SubThump_Multimodal"
+            "Audio/Heartbeats/Organic_ElevenLabs",
+            "Audio/Heartbeats/Stethoscope_PhysioNet",
+            "Audio/Heartbeats/Interoceptive_Warm"
         };
 
         public int SelectedClipIndex { get; private set; }
         public float LastBeatUnityTime { get; private set; } = -10f;
+        public float LastAudioSystolicIntervalMs => audioEngine != null ? audioEngine.LastSystolicIntervalMs : 0f;
 
         [Header("Visual HUD Pulse Settings")]
         public float visualBaseScale = 0.105f;
@@ -111,6 +113,16 @@ namespace VRHeartbeatStudy
             {
                 peripheralVignette = FindFirstObjectByType<PeripheralHeartbeatVignette>(FindObjectsInactive.Include);
             }
+            if (audioEngine == null)
+            {
+                audioEngine = GetComponent<HeartbeatAudioEngine>();
+            }
+            if (audioEngine == null)
+            {
+                audioEngine = gameObject.AddComponent<HeartbeatAudioEngine>();
+            }
+            audioEngine.EnsureInitialized();
+            SelectedClipIndex = (int)audioEngine.ActiveProfile;
 
             LoadHeartbeatClip(heartbeatClipResourcePath);
 
@@ -124,14 +136,6 @@ namespace VRHeartbeatStudy
             {
                 heartbeatClipResourcePath = resourcePath;
             }
-            for (int i = 0; i < AvailableHeartbeatClipPaths.Length; i++)
-            {
-                if (string.Equals(AvailableHeartbeatClipPaths[i], heartbeatClipResourcePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    SelectedClipIndex = i;
-                    break;
-                }
-            }
 
             _heartbeatClip = Resources.Load<AudioClip>(heartbeatClipResourcePath);
             if (_heartbeatClip == null)
@@ -142,10 +146,14 @@ namespace VRHeartbeatStudy
 
         public void SelectHeartbeatClip(int index)
         {
-            if (AvailableHeartbeatClipPaths == null || AvailableHeartbeatClipPaths.Length == 0) return;
-            int clamped = ((index % AvailableHeartbeatClipPaths.Length) + AvailableHeartbeatClipPaths.Length) % AvailableHeartbeatClipPaths.Length;
+            int count = audioEngine != null ? HeartbeatAudioEngine.ProfileCount : AvailableHeartbeatClipPaths.Length;
+            if (count <= 0) return;
+            int clamped = ((index % count) + count) % count;
             SelectedClipIndex = clamped;
-            LoadHeartbeatClip(AvailableHeartbeatClipPaths[clamped]);
+            if (audioEngine != null)
+            {
+                audioEngine.SelectProfile(clamped);
+            }
         }
 
         private void OnEnable()
@@ -168,6 +176,7 @@ namespace VRHeartbeatStudy
                 _hapticCoroutine = null;
             }
             peripheralVignette?.SetActiveImmediate(false);
+            audioEngine?.StopAllScheduledVoices();
         }
 
         public void SetCondition(FeedbackModality modality, FeedbackSpeed speed)
@@ -218,6 +227,10 @@ namespace VRHeartbeatStudy
             else if (visualHeartRoot != null)
             {
                 visualHeartRoot.gameObject.SetActive(activeModality == FeedbackModality.Visual);
+            }
+            if (activeModality != FeedbackModality.Audio)
+            {
+                audioEngine?.StopAllScheduledVoices();
             }
         }
 
@@ -279,7 +292,11 @@ namespace VRHeartbeatStudy
                     break;
 
                 case FeedbackModality.Audio:
-                    if (heartbeatAudioSource != null && _heartbeatClip != null)
+                    if (audioEngine != null)
+                    {
+                        audioEngine.TriggerHeartbeat(manipulatedBpm, audioVolume);
+                    }
+                    else if (heartbeatAudioSource != null && _heartbeatClip != null)
                     {
                         heartbeatAudioSource.PlayOneShot(_heartbeatClip, audioVolume);
                     }
