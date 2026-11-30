@@ -195,6 +195,19 @@ namespace VRHeartbeatStudy
         private void UpdateDesktopControls()
         {
             bool typingInGui = GUIUtility.keyboardControl != 0;
+            bool boardVisible = questionnaireDisplay != null && questionnaireDisplay.IsVisible;
+
+            if (boardVisible)
+            {
+                if (_freeLookActive)
+                {
+                    _freeLookActive = false;
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+                _wasDragging = false;
+                return;
+            }
 
             if (!typingInGui && Input.GetKeyDown(KeyCode.C))
             {
@@ -220,11 +233,6 @@ namespace VRHeartbeatStudy
             {
                 if (Input.GetKey(KeyCode.Q)) _bodyYaw -= keyboardTurnSpeed * dt;
                 if (Input.GetKey(KeyCode.E)) _bodyYaw += keyboardTurnSpeed * dt;
-            }
-
-            bool boardVisible = questionnaireDisplay != null && questionnaireDisplay.IsVisible;
-            if (!boardVisible && !typingInGui)
-            {
                 if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) _bodyYaw -= keyboardTurnSpeed * dt;
                 if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) _bodyYaw += keyboardTurnSpeed * dt;
                 if (Input.GetKey(KeyCode.UpArrow)) _desktopPitch -= keyboardTurnSpeed * 0.7f * dt;
@@ -419,17 +427,32 @@ namespace VRHeartbeatStudy
 
         private void SyncAvatarVisibility()
         {
-            if (firstPersonBody != null && firstPersonBody.gameObject.activeSelf != showFirstPersonBody)
+            bool isolateUi = questionnaireDisplay != null && questionnaireDisplay.IsVisible;
+            bool bodyVisible = showFirstPersonBody && !isolateUi;
+            bool handsVisible = showStylizedHands && !isolateUi;
+
+            if (firstPersonBody != null && firstPersonBody.gameObject.activeSelf != bodyVisible)
             {
-                firstPersonBody.gameObject.SetActive(showFirstPersonBody);
+                firstPersonBody.gameObject.SetActive(bodyVisible);
             }
-            if (leftHandAnchor != null && leftHandAnchor.gameObject.activeSelf != showStylizedHands)
+            SetHandMeshesVisible(leftHandAnchor, handsVisible);
+            SetHandMeshesVisible(rightHandAnchor, handsVisible);
+        }
+
+        private static void SetHandMeshesVisible(Transform handAnchor, bool visible)
+        {
+            if (handAnchor == null) return;
+            if (!handAnchor.gameObject.activeSelf)
             {
-                leftHandAnchor.gameObject.SetActive(showStylizedHands);
+                handAnchor.gameObject.SetActive(true);
             }
-            if (rightHandAnchor != null && rightHandAnchor.gameObject.activeSelf != showStylizedHands)
+            for (int i = 0; i < handAnchor.childCount; i++)
             {
-                rightHandAnchor.gameObject.SetActive(showStylizedHands);
+                GameObject child = handAnchor.GetChild(i).gameObject;
+                if (child.activeSelf != visible)
+                {
+                    child.SetActive(visible);
+                }
             }
         }
     }

@@ -288,13 +288,13 @@ namespace VRHeartbeatStudy.Editor
 
             Material qPanelMat = CreateOrUpdateMaterial("QuestionnairePanelMat.mat", "Sprites/Default", m =>
             {
-                m.SetColor("_Color", new Color(0.08f, 0.11f, 0.14f, 0.92f));
+                m.SetColor("_Color", new Color(0.065f, 0.092f, 0.125f, 1.0f));
                 m.renderQueue = 2950;
             });
 
             Material qAccentMat = CreateOrUpdateMaterial("QuestionnaireAccentMat.mat", "Sprites/Default", m =>
             {
-                m.SetColor("_Color", new Color(0.28f, 0.68f, 0.54f, 0.95f));
+                m.SetColor("_Color", new Color(0.22f, 0.74f, 0.56f, 1.0f));
                 m.renderQueue = 2960;
             });
 
@@ -414,7 +414,7 @@ namespace VRHeartbeatStudy.Editor
             GameObject rigGo = BuildStudyPlayerRig(leftHandMesh, rightHandMesh, torsoMesh, vignetteQuadMesh, avatarSkinMat, avatarClothMat, vignetteMat, out StudyEnvironmentRig envRig, out PeripheralHeartbeatVignette peripheralVignette);
 
             // 6. Study Anchors (Spawn, Future Gaze Task Zone, Post-Condition VR Questionnaire Board)
-            BuildStudyAnchors(qPanelMat, qAccentMat, envRig, out InVRQuestionnaireDisplay questionnaireDisplay);
+            BuildStudyAnchors(qPanelMat, qAccentMat, envRig, envRoot, out InVRQuestionnaireDisplay questionnaireDisplay);
 
             // 7. Study Systems (Polar Receiver, Feedback Controller, Protocol Config, Session Manager, Data Logger)
             BuildStudySystems(envRig, peripheralVignette, questionnaireDisplay);
@@ -2693,6 +2693,7 @@ namespace VRHeartbeatStudy.Editor
             Material qPanelMat,
             Material qAccentMat,
             StudyEnvironmentRig envRig,
+            GameObject envRoot,
             out InVRQuestionnaireDisplay questionnaireDisplay)
         {
             GameObject anchors = new GameObject("StudyAnchors");
@@ -2717,9 +2718,11 @@ namespace VRHeartbeatStudy.Editor
             questionnaireDisplay = surveyAnchor.AddComponent<InVRQuestionnaireDisplay>();
             questionnaireDisplay.panelBackgroundMaterial = qPanelMat;
             questionnaireDisplay.panelAccentMaterial = qAccentMat;
+            questionnaireDisplay.crispFontShader = Shader.Find("Custom/VRStudy/CrispFont");
             questionnaireDisplay.headCamera = envRig != null ? envRig.headCamera : null;
             questionnaireDisplay.rightHandAnchor = envRig != null ? envRig.rightHandAnchor : null;
             questionnaireDisplay.leftHandAnchor = envRig != null ? envRig.leftHandAnchor : null;
+            questionnaireDisplay.environmentRoot = envRoot;
             surveyGizmo.questionnaireSize = questionnaireDisplay.panelSize;
         }
 
