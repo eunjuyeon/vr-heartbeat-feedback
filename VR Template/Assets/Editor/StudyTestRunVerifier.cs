@@ -80,20 +80,29 @@ namespace VRHeartbeatStudy.Editor
                 // -----------------------------------------------------------------
                 // Scenario A: Full 2-Block Audio Test Run (Aud_Real -> Aud_Fast)
                 // -----------------------------------------------------------------
+                GameObject forestEnv = GameObject.Find("ForestEnvironment");
+                Assert(forestEnv != null || board.IsEnvironmentIsolated, "ForestEnvironment missing in scene.");
                 Assert(session.CurrentState == SessionState.Idle_Setup, "Expected Idle_Setup on Start.");
                 Assert(board.IsVisible, "StartMenu board should be visible on Start.");
                 Assert(board.ActiveScreen == InVRQuestionnaireDisplay.BoardScreen.StartMenu, $"Expected StartMenu, got {board.ActiveScreen}.");
+                Assert(board.IsEnvironmentIsolated, "Environment must be isolated while StartMenu is open.");
+                Assert(rig.headCamera.clearFlags == CameraClearFlags.SolidColor, "Camera clearFlags must be SolidColor while StartMenu is open.");
+                if (forestEnv != null) Assert(!forestEnv.activeSelf, "ForestEnvironment must be hidden while StartMenu is open.");
 
                 session.StartParticipantSession("TEST_AUD_01", 0);
                 string session1Dir = logger.ActiveSessionDirectory;
                 Assert(session.CurrentState == SessionState.BetweenTrials_Ready, "Expected BetweenTrials_Ready after StartParticipantSession.");
                 Assert(session.PlannedTrialCount == 2, $"Expected 2 planned audio blocks, got {session.PlannedTrialCount}.");
                 Assert(board.ActiveScreen == InVRQuestionnaireDisplay.BoardScreen.BetweenBlocksReady, "Expected BetweenBlocksReady screen.");
+                Assert(board.IsEnvironmentIsolated, "Environment must remain isolated on BetweenBlocksReady.");
 
                 // Block 1: Aud_Real
                 session.StartCurrentTrial();
                 Assert(session.CurrentState == SessionState.Running_Baseline, "Expected Running_Baseline in Block 1.");
                 Assert(!board.IsVisible, "Board must be hidden during Baseline.");
+                Assert(!board.IsEnvironmentIsolated, "Environment isolation must restore during Baseline.");
+                Assert(rig.headCamera.clearFlags == CameraClearFlags.Skybox, "Camera clearFlags must restore to Skybox during Baseline.");
+                if (forestEnv != null) Assert(forestEnv.activeSelf, "ForestEnvironment must be visible during Baseline.");
                 Assert(feedback.activeModality == FeedbackModality.None_Baseline, "Feedback must be muted during Baseline.");
 
                 FeedSyntheticRrBatch(logger, 937.5f, 64, 10); // ~64 BPM to verify no anchoring leak
@@ -101,6 +110,7 @@ namespace VRHeartbeatStudy.Editor
 
                 Assert(session.CurrentState == SessionState.Running_Feedback, "Expected Running_Feedback in Block 1.");
                 Assert(!board.IsVisible, "Board must be hidden during Feedback.");
+                Assert(!board.IsEnvironmentIsolated, "Environment must remain restored during Feedback.");
                 Assert(feedback.activeModality == FeedbackModality.Audio, $"Expected Audio modality, got {feedback.activeModality}.");
                 Assert(feedback.activeSpeed == FeedbackSpeed.Real_Normal, $"Expected Real_Normal speed, got {feedback.activeSpeed}.");
 
@@ -110,6 +120,8 @@ namespace VRHeartbeatStudy.Editor
 
                 Assert(session.CurrentState == SessionState.Questionnaire_Washout, "Expected Questionnaire_Washout after Block 1 feedback.");
                 Assert(board.IsVisible && board.ActiveScreen == InVRQuestionnaireDisplay.BoardScreen.InterBlockSurvey, "Expected InterBlockSurvey board.");
+                Assert(board.IsEnvironmentIsolated, "Environment must isolate again on InterBlockSurvey.");
+                if (forestEnv != null) Assert(!forestEnv.activeSelf, "ForestEnvironment must be hidden during InterBlockSurvey.");
                 Assert(feedback.activeModality == FeedbackModality.None_Baseline, "Feedback must mute on Survey.");
                 Assert(session.GetDraftResponse().perceivedHrBpm == 70, $"Expected neutral 70 BPM default (no anchoring), got {session.GetDraftResponse().perceivedHrBpm}.");
 

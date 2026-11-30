@@ -8,7 +8,7 @@ Dieser Leitfaden beschreibt den kompletten Ablauf der empirischen Datenerhebung 
 
 - **Design:** $3 \times 2$ Within-Subjects faktorielles Design + Zeitfaktor (`7` Epochen pro Bedingung)
 - **Faktor A — Feedback-Modalität (3 Stufen):**
-  1. `Visual`: Pulsierendes Herz-Icon im unteren Sichtfeld (`VisualHeartbeatHUD`)
+  1. `Visual`: Game-Style periphere Puls-Vignette am äußeren Sichtfeldrand (`PeripheralHeartbeatVignette`, zentrales Blickfeld bleibt komplett frei)
   2. `Audio`: Naturalistischer Lub-Dub-Herzschlag-Sound
   3. `Haptic`: Dual-Pulse-Vibration auf den Meta Quest Touch Plus Controllern
 - **Faktor B — Frequenzmanipulation (2 Stufen):**

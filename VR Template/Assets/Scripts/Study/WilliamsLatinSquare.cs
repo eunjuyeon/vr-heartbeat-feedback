@@ -105,6 +105,17 @@ namespace VRHeartbeatStudy
                 : new[] { CanonicalConditions[3], CanonicalConditions[2] };
         }
 
+        /// <summary>
+        /// Returns a 2-block Visual-only sequence (Vis_Real & Vis_Fast), counterbalanced by row parity.
+        /// </summary>
+        public static StudyConditionSpec[] GetVisualOnlySequence(int rowIndex)
+        {
+            bool normalFirst = (((rowIndex % 2) + 2) % 2) == 0;
+            return normalFirst
+                ? new[] { CanonicalConditions[0], CanonicalConditions[1] }
+                : new[] { CanonicalConditions[1], CanonicalConditions[0] };
+        }
+
         public static string FormatSequenceSummary(int rowIndex)
         {
             return FormatSequenceSummary(GetSequenceForRow(rowIndex));

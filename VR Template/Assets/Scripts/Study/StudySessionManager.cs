@@ -10,7 +10,8 @@ namespace VRHeartbeatStudy
     {
         AudioTestRun_Quick = 0,
         AudioTestRun_RealTime = 1,
-        FullStudy_3x2 = 2
+        FullStudy_3x2 = 2,
+        VisualTestRun_Quick = 3
     }
 
     public enum SessionState
@@ -126,19 +127,21 @@ namespace VRHeartbeatStudy
         private GUIStyle _labelStyle;
         private GUIStyle _headerStyle;
 
-        public float ActiveBaselineDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+        private bool IsQuickTestMode => runMode == StudyRunMode.AudioTestRun_Quick || runMode == StudyRunMode.VisualTestRun_Quick;
+
+        public float ActiveBaselineDurationSec => IsQuickTestMode
             ? quickBaselineDurationSec
             : (protocolConfig != null ? protocolConfig.baselineDurationSec : 30f);
 
-        public float ActiveFeedbackDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+        public float ActiveFeedbackDurationSec => IsQuickTestMode
             ? quickFeedbackDurationSec
             : (protocolConfig != null ? protocolConfig.feedbackDurationSec : 180f);
 
-        public float ActiveEpochDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+        public float ActiveEpochDurationSec => IsQuickTestMode
             ? quickEpochDurationSec
             : (protocolConfig != null ? protocolConfig.epochDurationSec : 30f);
 
-        public float ActiveWashoutDurationSec => runMode == StudyRunMode.AudioTestRun_Quick
+        public float ActiveWashoutDurationSec => IsQuickTestMode
             ? quickWashoutDurationSec
             : (protocolConfig != null ? protocolConfig.washoutDurationSec : 60f);
 
@@ -643,9 +646,18 @@ namespace VRHeartbeatStudy
 
         private void RebuildTrialSequence()
         {
-            _trialSequence = runMode == StudyRunMode.FullStudy_3x2
-                ? WilliamsLatinSquare.GetSequenceForRow(latinSquareRow)
-                : WilliamsLatinSquare.GetAudioOnlySequence(latinSquareRow);
+            if (runMode == StudyRunMode.FullStudy_3x2)
+            {
+                _trialSequence = WilliamsLatinSquare.GetSequenceForRow(latinSquareRow);
+            }
+            else if (runMode == StudyRunMode.VisualTestRun_Quick)
+            {
+                _trialSequence = WilliamsLatinSquare.GetVisualOnlySequence(latinSquareRow);
+            }
+            else
+            {
+                _trialSequence = WilliamsLatinSquare.GetAudioOnlySequence(latinSquareRow);
+            }
         }
 
         private static int GetPlannedCountForMode(StudyRunMode mode)
@@ -999,7 +1011,7 @@ namespace VRHeartbeatStudy
             GUILayout.BeginHorizontal();
             GUILayout.Label(
                 $"<b>Block {CurrentTrialIndex + 1}/{PlannedTrialCount}</b> ({cond.Modality})  |  " +
-                $"<b>Phase:</b> {(isBaseline ? "Baseline" : "Audio-Feedback")}  |  " +
+                $"<b>Phase:</b> {(isBaseline ? "Baseline" : $"{cond.Modality}-Feedback")}  |  " +
                 $"<b>Epoche:</b> {(CurrentEpochIndex >= 0 ? $"T{CurrentEpochIndex}" : "-")}  |  " +
                 $"<b>Rest:</b> {remaining:F0}s  |  <b>Puls:</b> {bpm} BPM {beatDot}",
                 _labelStyle
@@ -1056,6 +1068,10 @@ namespace VRHeartbeatStudy
             if (GUILayout.Toggle(runMode == StudyRunMode.AudioTestRun_Quick, "Audio Quick", GUI.skin.button))
             {
                 if (runMode != StudyRunMode.AudioTestRun_Quick) SelectRunMode(StudyRunMode.AudioTestRun_Quick);
+            }
+            if (GUILayout.Toggle(runMode == StudyRunMode.VisualTestRun_Quick, "Visual Quick", GUI.skin.button))
+            {
+                if (runMode != StudyRunMode.VisualTestRun_Quick) SelectRunMode(StudyRunMode.VisualTestRun_Quick);
             }
             if (GUILayout.Toggle(runMode == StudyRunMode.AudioTestRun_RealTime, "Audio Echtzeit", GUI.skin.button))
             {
@@ -1281,6 +1297,25 @@ namespace VRHeartbeatStudy
                     }
                 }
                 GUILayout.EndHorizontal();
+
+                if (feedbackController.peripheralVignette != null)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Visual Vignette:", _labelStyle, GUILayout.Width(96));
+                    string[] presetNames = { "Subtle", "Balanced", "Pronounced" };
+                    int activePreset = (int)feedbackController.peripheralVignette.intensityPreset;
+                    for (int i = 0; i < presetNames.Length; i++)
+                    {
+                        if (GUILayout.Toggle(activePreset == i, presetNames[i], GUI.skin.button))
+                        {
+                            if (activePreset != i)
+                            {
+                                feedbackController.peripheralVignette.ApplyIntensityPreset((VisualPulseIntensityPreset)i);
+                            }
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+                }
             }
         }
 

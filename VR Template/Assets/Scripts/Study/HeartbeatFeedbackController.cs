@@ -34,6 +34,7 @@ namespace VRHeartbeatStudy
         [Header("System References")]
         public PolarUDPReceiver polarReceiver;
         public AudioSource heartbeatAudioSource;
+        public PeripheralHeartbeatVignette peripheralVignette;
         public Transform visualHeartRoot;
         public Renderer visualHeartRenderer;
 
@@ -106,6 +107,10 @@ namespace VRHeartbeatStudy
                 heartbeatAudioSource.playOnAwake = false;
                 heartbeatAudioSource.spatialBlend = 0f;
             }
+            if (peripheralVignette == null)
+            {
+                peripheralVignette = FindFirstObjectByType<PeripheralHeartbeatVignette>(FindObjectsInactive.Include);
+            }
 
             LoadHeartbeatClip(heartbeatClipResourcePath);
 
@@ -162,6 +167,7 @@ namespace VRHeartbeatStudy
                 StopCoroutine(_hapticCoroutine);
                 _hapticCoroutine = null;
             }
+            peripheralVignette?.SetActiveImmediate(false);
         }
 
         public void SetCondition(FeedbackModality modality, FeedbackSpeed speed)
@@ -201,7 +207,15 @@ namespace VRHeartbeatStudy
                     : HeartRateManipulationMode.Real;
             }
 
-            if (visualHeartRoot != null)
+            if (peripheralVignette != null)
+            {
+                peripheralVignette.SetActive(activeModality == FeedbackModality.Visual);
+                if (visualHeartRoot != null)
+                {
+                    visualHeartRoot.gameObject.SetActive(false);
+                }
+            }
+            else if (visualHeartRoot != null)
             {
                 visualHeartRoot.gameObject.SetActive(activeModality == FeedbackModality.Visual);
             }
@@ -229,7 +243,7 @@ namespace VRHeartbeatStudy
                 _simTimer = 0f;
             }
 
-            if (activeModality == FeedbackModality.Visual && visualHeartRoot != null)
+            if (activeModality == FeedbackModality.Visual && peripheralVignette == null && visualHeartRoot != null)
             {
                 _beatElapsed += Time.unscaledDeltaTime;
                 float pulse = EvaluateLubDubEnvelope(_beatElapsed);
@@ -253,8 +267,15 @@ namespace VRHeartbeatStudy
             switch (activeModality)
             {
                 case FeedbackModality.Visual:
-                    _beatElapsed = 0f;
-                    ApplyVisualPulse(1f);
+                    if (peripheralVignette != null)
+                    {
+                        peripheralVignette.TriggerBeat(manipulatedBpm);
+                    }
+                    else
+                    {
+                        _beatElapsed = 0f;
+                        ApplyVisualPulse(1f);
+                    }
                     break;
 
                 case FeedbackModality.Audio:
