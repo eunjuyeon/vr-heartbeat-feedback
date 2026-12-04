@@ -9,37 +9,58 @@ namespace VRHeartbeatStudy
         Pronounced = 2
     }
 
+    public enum VisualPulseStyle
+    {
+        FocusBlur_A = 0,
+        OcularPressure_B = 1,
+        Hybrid_AB = 2
+    }
+
     /// <summary>
-    /// Controls the game-style peripheral vascular heartbeat vignette.
-    /// Driven by a single smooth, BPM-adaptive physiological pulse wave per heartbeat
-    /// (unimodal swell and unhurried fade, zero double-blink), leaving the central FOV
-    /// completely unobstructed for fixation/observation.
+    /// Controls the optical peripheral heartbeat biofeedback effect.
+    /// Supports switchable physiological styles (Konzept A: FocusBlur_A, Konzept B: OcularPressure_B,
+    /// and Hybrid_AB) driven by a single smooth, BPM-adaptive unimodal pulse wave per heartbeat,
+    /// leaving the central FOV 100% sharp and unobstructed.
     /// </summary>
     public class PeripheralHeartbeatVignette : MonoBehaviour
     {
         [Header("References")]
-        public Renderer vignetteRenderer;
+        public PeripheralHeartbeatOpticalPass opticalPass;
+        public Material effectMaterial;
 
-        [Header("Preset & Transitions")]
+        [Header("Optical Style & Intensity")]
+        public VisualPulseStyle visualStyle = VisualPulseStyle.Hybrid_AB;
         public VisualPulseIntensityPreset intensityPreset = VisualPulseIntensityPreset.Balanced;
         [Range(0.05f, 1.0f)]
         public float fadeInSec = 0.35f;
         [Range(0.05f, 1.0f)]
         public float fadeOutSec = 0.35f;
 
-        [Header("Vascular Palette & Geometry")]
-        public Color innerArterialColor = new Color(0.86f, 0.12f, 0.16f, 1.0f);
-        public Color outerVenousColor = new Color(0.48f, 0.04f, 0.07f, 1.0f);
-        [Range(0f, 0.30f)]
-        public float baseRestAlpha = 0.045f;
-        [Range(0f, 0.85f)]
-        public float peakAlpha = 0.50f;
-        [Range(0.40f, 0.95f)]
-        public float innerRadius = 0.65f;
+        [Header("Progressive Optical Blur")]
+        [Range(0f, 0.35f)]
+        public float restBlurStrength = 0.06f;
+        [Range(0f, 1.0f)]
+        public float peakBlurStrength = 0.90f;
+        [Range(0.5f, 1.8f)]
+        public float blurSpreadScale = 1.0f;
+
+        [Header("Physiological Ocular Dimming & Desaturation (Color-Neutral)")]
+        [Range(0f, 0.20f)]
+        public float restDarkening = 0.02f;
+        [Range(0f, 0.60f)]
+        public float peakDarkening = 0.22f;
+        [Range(0f, 0.20f)]
+        public float restDesaturation = 0.01f;
+        [Range(0f, 0.60f)]
+        public float peakDesaturation = 0.18f;
+
+        [Header("Peripheral Geometry & Organic Contour")]
+        [Range(0.40f, 0.90f)]
+        public float innerRadius = 0.62f;
         [Range(0.85f, 1.45f)]
-        public float outerRadius = 1.12f;
+        public float outerRadius = 1.16f;
         [Range(0f, 0.22f)]
-        public float pulseInwardReach = 0.105f;
+        public float pulseInwardReach = 0.09f;
         [Range(0f, 0.35f)]
         public float organicNoiseAmount = 0.14f;
         [Range(0.6f, 1.2f)]
@@ -52,77 +73,161 @@ namespace VRHeartbeatStudy
         public bool IsTargetActive { get; private set; }
         public bool IsEffectVisible => gameObject.activeSelf && CurrentVisibility > 0.001f;
 
-        private static readonly int InnerColorId = Shader.PropertyToID("_InnerColor");
-        private static readonly int OuterColorId = Shader.PropertyToID("_OuterColor");
-        private static readonly int PulseAmountId = Shader.PropertyToID("_PulseAmount");
-        private static readonly int SystolicWaveId = Shader.PropertyToID("_SystolicWave");
-        private static readonly int VisibilityId = Shader.PropertyToID("_Visibility");
-        private static readonly int BaseRestAlphaId = Shader.PropertyToID("_BaseRestAlpha");
-        private static readonly int PeakAlphaId = Shader.PropertyToID("_PeakAlpha");
-        private static readonly int InnerRadiusId = Shader.PropertyToID("_InnerRadius");
-        private static readonly int OuterRadiusId = Shader.PropertyToID("_OuterRadius");
-        private static readonly int PulseInwardReachId = Shader.PropertyToID("_PulseInwardReach");
-        private static readonly int OrganicNoiseAmountId = Shader.PropertyToID("_OrganicNoiseAmount");
-        private static readonly int AspectCompensationId = Shader.PropertyToID("_AspectCompensation");
-
-        private MaterialPropertyBlock _mpb;
         private float _beatElapsed = 10f;
+        private bool _isOneShotPreview;
 
         private void Awake()
         {
-            if (vignetteRenderer == null)
-            {
-                vignetteRenderer = GetComponent<Renderer>();
-            }
-            _mpb = new MaterialPropertyBlock();
-            ApplyIntensityPreset(intensityPreset);
+            EnsureOpticalPassResolved();
+            ApplyStyleAndIntensity(visualStyle, intensityPreset);
             SetActiveImmediate(false);
+        }
+
+        private void OnDisable()
+        {
+            _isOneShotPreview = false;
+            if (opticalPass != null)
+            {
+                opticalPass.enabled = false;
+            }
+        }
+
+        public static string GetStyleDisplayName(VisualPulseStyle style)
+        {
+            switch (style)
+            {
+                case VisualPulseStyle.FocusBlur_A:
+                    return "A: Fokus-Blur";
+                case VisualPulseStyle.OcularPressure_B:
+                    return "B: Okulärer Druck";
+                case VisualPulseStyle.Hybrid_AB:
+                default:
+                    return "Hybrid A+B";
+            }
+        }
+
+        public void ApplyVisualStyle(VisualPulseStyle style)
+        {
+            ApplyStyleAndIntensity(style, intensityPreset);
         }
 
         public void ApplyIntensityPreset(VisualPulseIntensityPreset preset)
         {
+            ApplyStyleAndIntensity(visualStyle, preset);
+        }
+
+        public void ApplyStyleAndIntensity(VisualPulseStyle style, VisualPulseIntensityPreset preset)
+        {
+            visualStyle = style;
             intensityPreset = preset;
+
+            float baseRestBlur;
+            float basePeakBlur;
+            float baseRestDark;
+            float basePeakDark;
+            float baseRestDesat;
+            float basePeakDesat;
+
+            switch (style)
+            {
+                case VisualPulseStyle.FocusBlur_A:
+                    baseRestBlur = 0.06f;
+                    basePeakBlur = 0.94f;
+                    baseRestDark = 0.00f;
+                    basePeakDark = 0.055f;
+                    baseRestDesat = 0.00f;
+                    basePeakDesat = 0.00f;
+                    outerRadius = 1.15f;
+                    break;
+
+                case VisualPulseStyle.OcularPressure_B:
+                    baseRestBlur = 0.05f;
+                    basePeakBlur = 0.80f;
+                    baseRestDark = 0.03f;
+                    basePeakDark = 0.36f;
+                    baseRestDesat = 0.02f;
+                    basePeakDesat = 0.32f;
+                    outerRadius = 1.18f;
+                    break;
+
+                case VisualPulseStyle.Hybrid_AB:
+                default:
+                    baseRestBlur = 0.06f;
+                    basePeakBlur = 0.90f;
+                    baseRestDark = 0.02f;
+                    basePeakDark = 0.22f;
+                    baseRestDesat = 0.01f;
+                    basePeakDesat = 0.18f;
+                    outerRadius = 1.16f;
+                    break;
+            }
+
+            float blurMul;
+            float darkMul;
+            float desatMul;
             switch (preset)
             {
                 case VisualPulseIntensityPreset.Subtle:
-                    baseRestAlpha = 0.025f;
-                    peakAlpha = 0.34f;
-                    innerRadius = 0.70f;
-                    pulseInwardReach = 0.075f;
+                    blurMul = 0.72f;
+                    blurSpreadScale = 0.80f;
+                    darkMul = 0.68f;
+                    desatMul = 0.70f;
+                    innerRadius = 0.67f;
+                    pulseInwardReach = 0.065f;
                     break;
+
                 case VisualPulseIntensityPreset.Pronounced:
-                    baseRestAlpha = 0.065f;
-                    peakAlpha = 0.64f;
-                    innerRadius = 0.59f;
-                    pulseInwardReach = 0.130f;
+                    blurMul = 1.00f;
+                    blurSpreadScale = 1.30f;
+                    darkMul = 1.28f;
+                    desatMul = 1.25f;
+                    innerRadius = 0.56f;
+                    pulseInwardReach = 0.115f;
                     break;
+
                 case VisualPulseIntensityPreset.Balanced:
                 default:
-                    baseRestAlpha = 0.045f;
-                    peakAlpha = 0.50f;
-                    innerRadius = 0.65f;
-                    pulseInwardReach = 0.105f;
+                    blurMul = 1.00f;
+                    blurSpreadScale = 1.00f;
+                    darkMul = 1.00f;
+                    desatMul = 1.00f;
+                    innerRadius = 0.62f;
+                    pulseInwardReach = 0.090f;
                     break;
             }
+
+            restBlurStrength = Mathf.Clamp(baseRestBlur * blurMul, 0f, 0.35f);
+            peakBlurStrength = Mathf.Clamp01(basePeakBlur * blurMul);
+            restDarkening = Mathf.Clamp(baseRestDark * darkMul, 0f, 0.20f);
+            peakDarkening = Mathf.Clamp(basePeakDark * darkMul, 0f, 0.52f);
+            restDesaturation = Mathf.Clamp(baseRestDesat * desatMul, 0f, 0.20f);
+            peakDesaturation = Mathf.Clamp(basePeakDesat * desatMul, 0f, 0.48f);
+
             PushShaderProperties();
         }
 
         public void SetActive(bool active)
         {
             IsTargetActive = active;
-            if (active && !gameObject.activeSelf)
+            if (active)
             {
-                gameObject.SetActive(true);
+                _isOneShotPreview = false;
+                if (!gameObject.activeSelf)
+                {
+                    gameObject.SetActive(true);
+                }
             }
-            if (!active && CurrentVisibility <= 0.001f && gameObject.activeSelf)
+            if (!active && !_isOneShotPreview && CurrentVisibility <= 0.001f && gameObject.activeSelf)
             {
                 gameObject.SetActive(false);
             }
+            PushShaderProperties();
         }
 
         public void SetActiveImmediate(bool active)
         {
             IsTargetActive = active;
+            _isOneShotPreview = false;
             CurrentVisibility = active ? 1f : 0f;
             if (!active)
             {
@@ -156,11 +261,33 @@ namespace VRHeartbeatStudy
         }
 
         /// <summary>
+        /// Triggers a single live preview pulse (useful from the Experimenter Console while idle)
+        /// that smoothly completes one heartbeat wave and turns the optical pass back off.
+        /// </summary>
+        public void TriggerPreviewBeat(float bpm)
+        {
+            LastBeatBpm = Mathf.Clamp(bpm, 35f, 180f);
+            _beatElapsed = 0f;
+            CurrentVisibility = 1f;
+            _isOneShotPreview = !IsTargetActive;
+
+            if (!gameObject.activeSelf)
+            {
+                gameObject.SetActive(true);
+            }
+
+            CurrentPulseAmount = EvaluateArterialPulseEnvelope(0f, LastBeatBpm, out float wave);
+            CurrentSystolicWave = wave;
+            PushShaderProperties();
+        }
+
+        /// <summary>
         /// Deterministic preview hook for Editor verification and screenshot capture.
         /// </summary>
         public void SetPulseForPreview(float elapsedSec, float bpm, float visibility = 1f)
         {
             IsTargetActive = visibility > 0.001f;
+            _isOneShotPreview = false;
             CurrentVisibility = Mathf.Clamp01(visibility);
             LastBeatBpm = Mathf.Clamp(bpm, 35f, 180f);
             _beatElapsed = Mathf.Max(0f, elapsedSec);
@@ -183,20 +310,37 @@ namespace VRHeartbeatStudy
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            float targetVis = IsTargetActive ? 1f : 0f;
-            float fadeDur = IsTargetActive ? Mathf.Max(0.05f, fadeInSec) : Mathf.Max(0.05f, fadeOutSec);
-            CurrentVisibility = Mathf.MoveTowards(CurrentVisibility, targetVis, dt / fadeDur);
-
             _beatElapsed += dt;
+
+            if (_isOneShotPreview && !IsTargetActive)
+            {
+                if (_beatElapsed >= ComputePulseDurationSec(LastBeatBpm))
+                {
+                    _isOneShotPreview = false;
+                }
+                else
+                {
+                    CurrentVisibility = 1f;
+                }
+            }
+
+            if (!_isOneShotPreview)
+            {
+                float targetVis = IsTargetActive ? 1f : 0f;
+                float fadeDur = IsTargetActive ? Mathf.Max(0.05f, fadeInSec) : Mathf.Max(0.05f, fadeOutSec);
+                CurrentVisibility = Mathf.MoveTowards(CurrentVisibility, targetVis, dt / fadeDur);
+            }
+
             CurrentPulseAmount = EvaluateArterialPulseEnvelope(_beatElapsed, LastBeatBpm, out float wave);
             CurrentSystolicWave = wave;
 
             PushShaderProperties();
 
-            if (!IsTargetActive && CurrentVisibility <= 0.001f && gameObject.activeSelf)
+            if (!IsTargetActive && !_isOneShotPreview && CurrentVisibility <= 0.001f && gameObject.activeSelf)
             {
                 CurrentPulseAmount = 0f;
                 CurrentSystolicWave = 0f;
+                if (opticalPass != null) opticalPass.enabled = false;
                 gameObject.SetActive(false);
             }
         }
@@ -262,29 +406,51 @@ namespace VRHeartbeatStudy
             return Mathf.Clamp01(pulse);
         }
 
+        private void EnsureOpticalPassResolved()
+        {
+            if (opticalPass == null)
+            {
+                Camera cam = GetComponentInParent<Camera>();
+                if (cam == null) cam = Camera.main;
+                if (cam != null)
+                {
+                    opticalPass = cam.GetComponent<PeripheralHeartbeatOpticalPass>();
+                    if (opticalPass == null)
+                    {
+                        opticalPass = cam.gameObject.AddComponent<PeripheralHeartbeatOpticalPass>();
+                    }
+                }
+            }
+
+            if (opticalPass != null && opticalPass.effectMaterial == null && effectMaterial != null)
+            {
+                opticalPass.effectMaterial = effectMaterial;
+            }
+        }
+
         private void PushShaderProperties()
         {
-            if (vignetteRenderer == null)
-            {
-                vignetteRenderer = GetComponent<Renderer>();
-            }
-            if (vignetteRenderer == null) return;
-            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+            EnsureOpticalPassResolved();
+            if (opticalPass == null) return;
 
-            vignetteRenderer.GetPropertyBlock(_mpb);
-            _mpb.SetColor(InnerColorId, innerArterialColor);
-            _mpb.SetColor(OuterColorId, outerVenousColor);
-            _mpb.SetFloat(PulseAmountId, CurrentPulseAmount);
-            _mpb.SetFloat(SystolicWaveId, CurrentSystolicWave);
-            _mpb.SetFloat(VisibilityId, CurrentVisibility);
-            _mpb.SetFloat(BaseRestAlphaId, baseRestAlpha);
-            _mpb.SetFloat(PeakAlphaId, peakAlpha);
-            _mpb.SetFloat(InnerRadiusId, innerRadius);
-            _mpb.SetFloat(OuterRadiusId, outerRadius);
-            _mpb.SetFloat(PulseInwardReachId, pulseInwardReach);
-            _mpb.SetFloat(OrganicNoiseAmountId, organicNoiseAmount);
-            _mpb.SetFloat(AspectCompensationId, aspectCompensation);
-            vignetteRenderer.SetPropertyBlock(_mpb);
+            opticalPass.ApplyParameters(
+                CurrentPulseAmount,
+                CurrentSystolicWave,
+                CurrentVisibility,
+                restBlurStrength,
+                peakBlurStrength,
+                blurSpreadScale,
+                restDarkening,
+                peakDarkening,
+                restDesaturation,
+                peakDesaturation,
+                innerRadius,
+                outerRadius,
+                pulseInwardReach,
+                organicNoiseAmount,
+                aspectCompensation);
+
+            opticalPass.enabled = gameObject.activeSelf && CurrentVisibility > 0.001f;
         }
     }
 }
