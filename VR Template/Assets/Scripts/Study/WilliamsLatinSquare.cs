@@ -116,6 +116,17 @@ namespace VRHeartbeatStudy
                 : new[] { CanonicalConditions[1], CanonicalConditions[0] };
         }
 
+        /// <summary>
+        /// Returns a 2-block Haptic-only sequence (Hap_Real & Hap_Fast), counterbalanced by row parity.
+        /// </summary>
+        public static StudyConditionSpec[] GetHapticOnlySequence(int rowIndex)
+        {
+            bool normalFirst = (((rowIndex % 2) + 2) % 2) == 0;
+            return normalFirst
+                ? new[] { CanonicalConditions[4], CanonicalConditions[5] }
+                : new[] { CanonicalConditions[5], CanonicalConditions[4] };
+        }
+
         public static string FormatSequenceSummary(int rowIndex)
         {
             return FormatSequenceSummary(GetSequenceForRow(rowIndex));

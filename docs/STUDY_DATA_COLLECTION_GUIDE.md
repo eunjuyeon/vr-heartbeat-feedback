@@ -10,7 +10,7 @@ Dieser Leitfaden beschreibt den kompletten Ablauf der empirischen Datenerhebung 
 - **Faktor A — Feedback-Modalität (3 Stufen):**
   1. `Visual`: Game-Style periphere Puls-Vignette am äußeren Sichtfeldrand (`PeripheralHeartbeatVignette`, zentrales Blickfeld bleibt komplett frei)
   2. `Audio`: Naturalistischer Lub-Dub-Herzschlag-Sound über `HeartbeatAudioEngine` (sample-genaues `AudioSettings.dspTime`-Scheduling, BPM-adaptives S1→S2-Systolenintervall nach Weissler, 6-fach Round-Robin in 3 Profilen: `Organic_ElevenLabs` Standard, `Stethoscope_PhysioNet` klinisch, `Interoceptive_Warm`)
-  3. `Haptic`: Dual-Pulse-Vibration auf den Meta Quest Touch Plus Controllern
+  3. `Haptic`: Physiologischer S1/S2-Vibrations-Herzschlag auf den Meta Quest Touch Plus Controllern über `HeartbeatHapticEngine` (gleiches Weissler-S1→S2-Intervall wie Audio, geformte Anschlag-/Abkling-Hüllkurve aus 3 Impuls-Segmenten pro Schlag, S2 weicher als S1, Presets `Subtle` / `Balanced` / `Pronounced`, beide Hände standardmäßig)
 - **Faktor B — Frequenzmanipulation (2 Stufen):**
   1. `Real_Normal (0%)`: Prädiktiv R-Peak-phasengekoppeltes Echtzeit-Feedback ohne Drift
   2. `Faster_Plus20 (+20%)`: Beschleunigtes Feedback mit $1.20 \times \text{aktueller Herzfrequenz}$
@@ -111,6 +111,7 @@ Auf dem Branch `feature/audio-test-run-survey` startet die Szene standardmäßig
 ### A. Auswählbare Ablauf-Modi (`StudyRunMode`)
 - **`AudioTestRun_Quick` (Standard auf diesem Branch):** 2 Audio-Blöcke (`Aud_Real` & `Aud_Fast`, per Reihenparität ausbalanciert) mit verkürzten Testzeiten (`10 s` Baseline $T_0$ $\rightarrow$ `30 s` Audio-Feedback in $3 \times 10\text{ s}$-Epochen $T_1\dots T_3$ $\rightarrow$ `15 s` Umfrage ohne Warte-Zwang). Gesamtdauer ca. 2 Minuten; falls kein Polar H10 per UDP streamt, greift automatisch der Offline-HR-Simulator (`70 BPM` mit RSA-Variation).
 - **`AudioTestRun_RealTime`:** Dieselben 2 Audio-Blöcke mit den regulären Studien-Zeitfenstern (`30 s` Baseline, `180 s` Feedback in $6 \times 30\text{ s}$-Epochen, `60 s` Washout).
+- **`VisualTestRun_Quick` / `HapticTestRun_Quick`:** Dieselbe Kurzstruktur wie `AudioTestRun_Quick`, aber mit 2 Visual-Blöcken (`Vis_Real` & `Vis_Fast`) bzw. 2 Haptik-Blöcken (`Hap_Real` & `Hap_Fast`). Für den Haptik-Testlauf beide Controller locker in den Händen halten lassen.
 - **`FullStudy_3x2`:** Alle 6 Bedingungen des $6 \times 6$ Williams Latin Square (`Visual`, `Audio`, `Haptic` $\times$ `Real_Normal` / `Faster_Plus20`).
 
 ### B. Interaktive Zwischenumfrage (In-VR & Desktop)
@@ -121,7 +122,12 @@ Auf dem Branch `feature/audio-test-run-survey` startet die Szene standardmäßig
   - **Quest 3S VR:** Laserpointer vom rechten Controller + Trigger zum Klicken/Ziehen, alternativ rechter Thumbstick + `A`/Trigger.
   - **Versuchsleiter-Konsole (`Tab` / `H`):** Änderungen in der Konsole und auf dem 3D-Board synchronisieren sich bidirektional in Echtzeit.
 
-### C. Definierte Exit-Bedingungen
+### C. Haptisches Feedback (Quest Touch Plus) prüfen
+- **Versuchsleiter-Konsole (`Tab` / `H`):** `Haptic Pulse` (`Subtle` / `Balanced` / `Pronounced`), `Haptic Hand` (`Both` / `Left` / `Right`), `Haptic Gain` und Button `Test Haptic` (spielt einen vollständigen S1/S2-Schlag mit dem aktuellen Puls). Die Anzeige `[n/2 Controller]` zeigt, wie viele Controller Vibration unterstützen (orange = keiner gefunden → Controller aufwecken).
+- Beim Verlassen der Haptik-Bedingung, bei Pause, Abbruch oder App-Fokusverlust wird jede laufende Vibration sofort gestoppt.
+- Automatischer Check (Edit Mode, ohne Headset): `VRHeartbeatStudy.Editor.HapticFeedbackVerifier.VerifyHapticHeartbeatEngine` → `HAPTIC_VERIFY_PASS`.
+
+### D. Definierte Exit-Bedingungen
 1. **Regulärer Abschluss (`status = "completed"`):** Nach dem letzten Block werden alle CSVs & `session_metadata.json` geschlossen und eine Debriefing-Übersicht (Ist-Puls vs. Schätzung, 2AFC-Treffer, Speicherpfad) angezeigt.
 2. **FMS-Sicherheitsabbruch (`status = "aborted_fms_safety"`):** Erreicht das Unwohlsein in einer Zwischenumfrage `fms_sickness >= 12` (konfigurierbar über `fmsSafetyAbortThreshold`), speichert das System die Antwort zuerst und zeigt eine Sicherheitsabfrage zum sofortigen Beenden.
 3. **Manueller Ausstieg / Not-Aus (`status = "aborted_by_user"`):** Jederzeit über **`Esc`** (Desktop), **`Menü` / `B`** (VR-Controller) oder den Button **`Abbrechen (Exit)`** erreichbar. Der aktuelle Durchgang wird pausiert und Audio stummgeschaltet; nach Bestätigung werden offene Epochen sauber abgeschlossen und alle bisher erfassten Daten gespeichert.
