@@ -49,3 +49,7 @@ mono_crash.*
 *.unitypackage.meta
 *.app
 crashlytics-build.properties
+
+# Verification screenshots & local participant study data (never commit raw participant CSVs)
+Screenshots/
+StudyData/

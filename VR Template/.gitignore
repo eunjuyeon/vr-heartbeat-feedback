@@ -112,3 +112,7 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Verification screenshots & local participant study data (never commit raw participant CSVs)
+Screenshots/
+StudyData/
