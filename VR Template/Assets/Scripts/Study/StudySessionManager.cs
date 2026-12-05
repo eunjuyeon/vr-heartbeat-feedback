@@ -11,7 +11,8 @@ namespace VRHeartbeatStudy
         AudioTestRun_Quick = 0,
         AudioTestRun_RealTime = 1,
         FullStudy_3x2 = 2,
-        VisualTestRun_Quick = 3
+        VisualTestRun_Quick = 3,
+        HapticTestRun_Quick = 4
     }
 
     public enum SessionState
@@ -127,7 +128,9 @@ namespace VRHeartbeatStudy
         private GUIStyle _labelStyle;
         private GUIStyle _headerStyle;
 
-        private bool IsQuickTestMode => runMode == StudyRunMode.AudioTestRun_Quick || runMode == StudyRunMode.VisualTestRun_Quick;
+        private bool IsQuickTestMode => runMode == StudyRunMode.AudioTestRun_Quick ||
+                                         runMode == StudyRunMode.VisualTestRun_Quick ||
+                                         runMode == StudyRunMode.HapticTestRun_Quick;
 
         public float ActiveBaselineDurationSec => IsQuickTestMode
             ? quickBaselineDurationSec
@@ -654,6 +657,10 @@ namespace VRHeartbeatStudy
             {
                 _trialSequence = WilliamsLatinSquare.GetVisualOnlySequence(latinSquareRow);
             }
+            else if (runMode == StudyRunMode.HapticTestRun_Quick)
+            {
+                _trialSequence = WilliamsLatinSquare.GetHapticOnlySequence(latinSquareRow);
+            }
             else
             {
                 _trialSequence = WilliamsLatinSquare.GetAudioOnlySequence(latinSquareRow);
@@ -1073,6 +1080,10 @@ namespace VRHeartbeatStudy
             {
                 if (runMode != StudyRunMode.VisualTestRun_Quick) SelectRunMode(StudyRunMode.VisualTestRun_Quick);
             }
+            if (GUILayout.Toggle(runMode == StudyRunMode.HapticTestRun_Quick, "Haptic Quick", GUI.skin.button))
+            {
+                if (runMode != StudyRunMode.HapticTestRun_Quick) SelectRunMode(StudyRunMode.HapticTestRun_Quick);
+            }
             if (GUILayout.Toggle(runMode == StudyRunMode.AudioTestRun_RealTime, "Audio Echtzeit", GUI.skin.button))
             {
                 if (runMode != StudyRunMode.AudioTestRun_RealTime) SelectRunMode(StudyRunMode.AudioTestRun_RealTime);
@@ -1313,6 +1324,54 @@ namespace VRHeartbeatStudy
                                 feedbackController.peripheralVignette.ApplyIntensityPreset((VisualPulseIntensityPreset)i);
                             }
                         }
+                    }
+                    GUILayout.EndHorizontal();
+                }
+
+                HeartbeatHapticEngine haptic = feedbackController.hapticEngine;
+                if (haptic != null)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Haptic Pulse:", _labelStyle, GUILayout.Width(96));
+                    string[] hapticPresetNames = { "Subtle", "Balanced", "Pronounced" };
+                    int activeHapticPreset = (int)haptic.intensityPreset;
+                    for (int i = 0; i < hapticPresetNames.Length; i++)
+                    {
+                        if (GUILayout.Toggle(activeHapticPreset == i, hapticPresetNames[i], GUI.skin.button))
+                        {
+                            if (activeHapticPreset != i)
+                            {
+                                haptic.ApplyIntensityPreset((HapticPulseIntensityPreset)i);
+                            }
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Haptic Hand:", _labelStyle, GUILayout.Width(96));
+                    string[] handNames = { "Both", "Left", "Right" };
+                    for (int i = 0; i < handNames.Length; i++)
+                    {
+                        if (GUILayout.Toggle((int)haptic.handTarget == i, handNames[i], GUI.skin.button))
+                        {
+                            haptic.handTarget = (HapticHandTarget)i;
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+
+                    int controllers = haptic.ConnectedHapticControllerCount;
+                    string controllerColor = controllers > 0 ? "#81C784" : "#FFA726";
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(
+                        $"Haptic Gain ({Mathf.RoundToInt(feedbackController.hapticGain * 100f)}%)  <color={controllerColor}>[{controllers}/2 Controller]</color>:",
+                        _labelStyle, GUILayout.Width(205));
+                    feedbackController.hapticGain = GUILayout.HorizontalSlider(feedbackController.hapticGain, 0f, 1f);
+                    if (GUILayout.Button("Test Haptic", GUILayout.Width(86), GUILayout.Height(20)))
+                    {
+                        float testBpm = (polarReceiver != null && polarReceiver.IsReceivingData && polarReceiver.TrueBpm > 20)
+                            ? polarReceiver.TrueBpm
+                            : feedbackController.simulatedBpm;
+                        haptic.TriggerHeartbeat(testBpm, feedbackController.hapticGain);
                     }
                     GUILayout.EndHorizontal();
                 }

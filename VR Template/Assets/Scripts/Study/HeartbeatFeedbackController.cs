@@ -1,7 +1,5 @@
 using System;
-using System.Collections;
 using UnityEngine;
-using UnityEngine.XR;
 
 namespace VRHeartbeatStudy
 {
@@ -36,6 +34,7 @@ namespace VRHeartbeatStudy
         public AudioSource heartbeatAudioSource;
         public PeripheralHeartbeatVignette peripheralVignette;
         public HeartbeatAudioEngine audioEngine;
+        public HeartbeatHapticEngine hapticEngine;
         public Transform visualHeartRoot;
         public Renderer visualHeartRenderer;
 
@@ -54,6 +53,7 @@ namespace VRHeartbeatStudy
         public int SelectedClipIndex { get; private set; }
         public float LastBeatUnityTime { get; private set; } = -10f;
         public float LastAudioSystolicIntervalMs => audioEngine != null ? audioEngine.LastSystolicIntervalMs : 0f;
+        public float LastHapticSystolicIntervalMs => hapticEngine != null ? hapticEngine.LastSystolicIntervalMs : 0f;
 
         [Header("Visual HUD Pulse Settings")]
         public float visualBaseScale = 0.105f;
@@ -64,13 +64,9 @@ namespace VRHeartbeatStudy
         public float visualPeakAlpha = 0.94f;
 
         [Header("Quest Controller Haptic Settings")]
+        [Tooltip("Master gain for the Touch Plus S1/S2 vibrotactile heartbeat (shape & preset live on HeartbeatHapticEngine).")]
         [Range(0f, 1f)]
-        public float hapticLubAmplitude = 0.65f;
-        public float hapticLubDuration = 0.09f;
-        public float hapticDubDelay = 0.15f;
-        [Range(0f, 1f)]
-        public float hapticDubAmplitude = 0.42f;
-        public float hapticDubDuration = 0.07f;
+        public float hapticGain = 1.0f;
 
         [Header("Offline Preview Fallback (No Polar UDP Connected)")]
         public bool useSimulatedFallbackWhenNoUDP = false;
@@ -85,7 +81,6 @@ namespace VRHeartbeatStudy
         private static readonly int AlphaPropId = Shader.PropertyToID("_Alpha");
         private AudioClip _heartbeatClip;
         private MaterialPropertyBlock _mpb;
-        private Coroutine _hapticCoroutine;
         private float _beatElapsed = 10f;
         private float _simTimer;
         private FeedbackModality _lastSyncedModality = (FeedbackModality)(-1);
@@ -123,6 +118,7 @@ namespace VRHeartbeatStudy
             }
             audioEngine.EnsureInitialized();
             SelectedClipIndex = (int)audioEngine.ActiveProfile;
+            EnsureHapticEngine();
 
             LoadHeartbeatClip(heartbeatClipResourcePath);
 
@@ -170,11 +166,7 @@ namespace VRHeartbeatStudy
             {
                 polarReceiver.OnHeartbeatTriggered.RemoveListener(OnHeartbeat);
             }
-            if (_hapticCoroutine != null)
-            {
-                StopCoroutine(_hapticCoroutine);
-                _hapticCoroutine = null;
-            }
+            hapticEngine?.StopAllHaptics();
             peripheralVignette?.SetActiveImmediate(false);
             audioEngine?.StopAllScheduledVoices();
         }
@@ -232,6 +224,28 @@ namespace VRHeartbeatStudy
             {
                 audioEngine?.StopAllScheduledVoices();
             }
+            if (activeModality != FeedbackModality.Haptic)
+            {
+                hapticEngine?.StopAllHaptics();
+            }
+        }
+
+        /// <summary>
+        /// Resolves (or lazily adds) the HeartbeatHapticEngine on this GameObject so scenes built before
+        /// the haptic engine existed still get the full S1/S2 vibrotactile feedback.
+        /// </summary>
+        public HeartbeatHapticEngine EnsureHapticEngine()
+        {
+            if (hapticEngine == null)
+            {
+                hapticEngine = GetComponent<HeartbeatHapticEngine>();
+            }
+            if (hapticEngine == null)
+            {
+                hapticEngine = gameObject.AddComponent<HeartbeatHapticEngine>();
+            }
+            hapticEngine.EnsureInitialized();
+            return hapticEngine;
         }
 
         private void Update()
@@ -303,11 +317,7 @@ namespace VRHeartbeatStudy
                     break;
 
                 case FeedbackModality.Haptic:
-                    if (_hapticCoroutine != null)
-                    {
-                        StopCoroutine(_hapticCoroutine);
-                    }
-                    _hapticCoroutine = StartCoroutine(PlayDualHapticPulse());
+                    EnsureHapticEngine().TriggerHeartbeat(manipulatedBpm, hapticGain);
                     break;
 
                 case FeedbackModality.None_Baseline:
@@ -356,30 +366,6 @@ namespace VRHeartbeatStudy
                 visualHeartRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetFloat(AlphaPropId, alpha);
                 visualHeartRenderer.SetPropertyBlock(_mpb);
-            }
-        }
-
-        private IEnumerator PlayDualHapticPulse()
-        {
-            SendHapticToControllers(hapticLubAmplitude, hapticLubDuration);
-            yield return new WaitForSecondsRealtime(hapticDubDelay);
-            SendHapticToControllers(hapticDubAmplitude, hapticDubDuration);
-            _hapticCoroutine = null;
-        }
-
-        private static void SendHapticToControllers(float amplitude, float duration)
-        {
-            if (!XRSettings.isDeviceActive) return;
-            SendHapticToNode(XRNode.LeftHand, amplitude, duration);
-            SendHapticToNode(XRNode.RightHand, amplitude, duration);
-        }
-
-        private static void SendHapticToNode(XRNode node, float amplitude, float duration)
-        {
-            InputDevice device = InputDevices.GetDeviceAtXRNode(node);
-            if (device.isValid && device.TryGetHapticCapabilities(out HapticCapabilities caps) && caps.supportsImpulse)
-            {
-                device.SendHapticImpulse(0u, amplitude, duration);
             }
         }
 

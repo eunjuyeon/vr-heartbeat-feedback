@@ -2789,6 +2789,9 @@ namespace VRHeartbeatStudy.Editor
             hbAudio.spatialBlend = 0f;
             HeartbeatAudioEngine audioEngine = feedbackGo.AddComponent<HeartbeatAudioEngine>();
             audioEngine.SelectProfile(HeartbeatAudioProfile.Organic_ElevenLabs);
+            HeartbeatHapticEngine hapticEngine = feedbackGo.AddComponent<HeartbeatHapticEngine>();
+            hapticEngine.handTarget = HapticHandTarget.BothHands;
+            hapticEngine.ApplyIntensityPreset(HapticPulseIntensityPreset.Balanced);
             HeartbeatFeedbackController feedback = feedbackGo.AddComponent<HeartbeatFeedbackController>();
             feedback.activeModality = FeedbackModality.None_Baseline;
             feedback.activeSpeed = FeedbackSpeed.Real_Normal;
@@ -2796,6 +2799,7 @@ namespace VRHeartbeatStudy.Editor
             feedback.polarReceiver = receiver;
             feedback.heartbeatAudioSource = hbAudio;
             feedback.audioEngine = audioEngine;
+            feedback.hapticEngine = hapticEngine;
             feedback.peripheralVignette = peripheralVignette;
             feedback.visualHeartRoot = null;
             feedback.visualHeartRenderer = null;
