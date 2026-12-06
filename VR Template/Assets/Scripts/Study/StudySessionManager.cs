@@ -968,7 +968,7 @@ namespace VRHeartbeatStudy
             if (!showExperimenterConsole) return;
 
             const float width = 424f;
-            float height = Mathf.Min(Screen.height - 32f, 670f);
+            float height = Mathf.Min(Screen.height - 32f, 710f);
             _consoleGuiRect = new Rect(Screen.width - width - 16f, 16f, width, height);
             _consoleGuiVisibleThisFrame = true;
 
@@ -998,13 +998,15 @@ namespace VRHeartbeatStudy
 
         private void DrawDesktopTestStatusBar()
         {
-            float barW = Mathf.Min(Screen.width - 32f, 720f);
+            StudyConditionSpec cond = GetCurrentCondition();
+            bool isBaseline = CurrentState == SessionState.Running_Baseline;
+            bool showVisualStyleBar = !isBaseline && cond.Modality == FeedbackModality.Visual &&
+                                      feedbackController != null && feedbackController.peripheralVignette != null;
+            float barW = Mathf.Min(Screen.width - 32f, showVisualStyleBar ? 900f : 720f);
             const float barH = 66f;
             _statusBarGuiRect = new Rect(16f, Screen.height - barH - 16f, barW, barH);
             _statusBarGuiVisibleThisFrame = true;
 
-            StudyConditionSpec cond = GetCurrentCondition();
-            bool isBaseline = CurrentState == SessionState.Running_Baseline;
             float phaseTarget = isBaseline ? ActiveBaselineDurationSec : ActiveFeedbackDurationSec;
             float remaining = Mathf.Max(0f, phaseTarget - PhaseElapsedSec);
 
@@ -1026,6 +1028,21 @@ namespace VRHeartbeatStudy
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
+            if (showVisualStyleBar)
+            {
+                string[] styleLabels = { "A: Blur", "B: Druck", "Hybrid" };
+                int activeStyle = (int)feedbackController.peripheralVignette.visualStyle;
+                for (int i = 0; i < styleLabels.Length; i++)
+                {
+                    if (GUILayout.Toggle(activeStyle == i, styleLabels[i], GUI.skin.button, GUILayout.Width(68), GUILayout.Height(24)))
+                    {
+                        if (activeStyle != i)
+                        {
+                            feedbackController.peripheralVignette.ApplyVisualStyle((VisualPulseStyle)i);
+                        }
+                    }
+                }
+            }
             if (GUILayout.Button("Phase überspringen", GUILayout.Height(24))) FinishCurrentPhaseEarly();
             if (GUILayout.Button("Konsole (Tab)", GUILayout.Width(110), GUILayout.Height(24))) showExperimenterConsole = !showExperimenterConsole;
             if (GUILayout.Button("Exit (Esc)", GUILayout.Width(90), GUILayout.Height(24))) RequestSafeExit();
@@ -1312,7 +1329,23 @@ namespace VRHeartbeatStudy
                 if (feedbackController.peripheralVignette != null)
                 {
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label("Visual Vignette:", _labelStyle, GUILayout.Width(96));
+                    GUILayout.Label("Visual Style:", _labelStyle, GUILayout.Width(96));
+                    string[] styleNames = { "A: Blur", "B: Druck", "Hybrid A+B" };
+                    int activeStyle = (int)feedbackController.peripheralVignette.visualStyle;
+                    for (int i = 0; i < styleNames.Length; i++)
+                    {
+                        if (GUILayout.Toggle(activeStyle == i, styleNames[i], GUI.skin.button))
+                        {
+                            if (activeStyle != i)
+                            {
+                                feedbackController.peripheralVignette.ApplyVisualStyle((VisualPulseStyle)i);
+                            }
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Visual Intensity:", _labelStyle, GUILayout.Width(96));
                     string[] presetNames = { "Subtle", "Balanced", "Pronounced" };
                     int activePreset = (int)feedbackController.peripheralVignette.intensityPreset;
                     for (int i = 0; i < presetNames.Length; i++)
@@ -1324,6 +1357,13 @@ namespace VRHeartbeatStudy
                                 feedbackController.peripheralVignette.ApplyIntensityPreset((VisualPulseIntensityPreset)i);
                             }
                         }
+                    }
+                    if (GUILayout.Button("Test Pulse", GUILayout.Width(76), GUILayout.Height(20)))
+                    {
+                        float testBpm = (polarReceiver != null && polarReceiver.IsReceivingData && polarReceiver.TrueBpm > 20)
+                            ? polarReceiver.TrueBpm
+                            : feedbackController.simulatedBpm;
+                        feedbackController.peripheralVignette.TriggerPreviewBeat(testBpm);
                     }
                     GUILayout.EndHorizontal();
                 }
