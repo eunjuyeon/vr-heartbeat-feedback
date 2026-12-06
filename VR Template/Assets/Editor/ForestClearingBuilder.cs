@@ -273,16 +273,19 @@ namespace VRHeartbeatStudy.Editor
 
             Material vignetteMat = CreateOrUpdateMaterial("PeripheralVignetteMat.mat", "Custom/VRStudy/PeripheralHeartbeatVignette", m =>
             {
-                m.SetColor("_InnerColor", new Color(0.86f, 0.12f, 0.16f, 1.0f));
-                m.SetColor("_OuterColor", new Color(0.48f, 0.04f, 0.07f, 1.0f));
                 m.SetFloat("_PulseAmount", 0f);
                 m.SetFloat("_SystolicWave", 0f);
                 m.SetFloat("_Visibility", 0f);
-                m.SetFloat("_BaseRestAlpha", 0.045f);
-                m.SetFloat("_PeakAlpha", 0.50f);
-                m.SetFloat("_InnerRadius", 0.65f);
-                m.SetFloat("_OuterRadius", 1.12f);
-                m.SetFloat("_PulseInwardReach", 0.105f);
+                m.SetFloat("_RestBlurStrength", 0.06f);
+                m.SetFloat("_PeakBlurStrength", 0.90f);
+                m.SetFloat("_BlurSpreadScale", 1.0f);
+                m.SetFloat("_RestDarkening", 0.02f);
+                m.SetFloat("_PeakDarkening", 0.22f);
+                m.SetFloat("_RestDesaturation", 0.01f);
+                m.SetFloat("_PeakDesaturation", 0.18f);
+                m.SetFloat("_InnerRadius", 0.62f);
+                m.SetFloat("_OuterRadius", 1.16f);
+                m.SetFloat("_PulseInwardReach", 0.09f);
                 m.SetFloat("_OrganicNoiseAmount", 0.14f);
                 m.SetFloat("_AspectCompensation", 0.86f);
             });
@@ -327,7 +330,6 @@ namespace VRHeartbeatStudy.Editor
             Mesh leftHandMesh = SaveMeshAsset("AvatarHand_Left.asset", BuildStylizedHandMesh(-1f));
             Mesh rightHandMesh = SaveMeshAsset("AvatarHand_Right.asset", BuildStylizedHandMesh(1f));
             Mesh torsoMesh = SaveMeshAsset("AvatarTorso.asset", BuildFirstPersonTorsoMesh());
-            Mesh vignetteQuadMesh = SaveMeshAsset("PeripheralVignetteQuad.asset", BuildPeripheralVignetteQuadMesh());
 
             List<Mesh> grassChunkMeshes = BuildMeadowGrassChunks(rng);
             List<Mesh> flowerChunkMeshes = BuildWildflowerChunks(rng);
@@ -412,7 +414,7 @@ namespace VRHeartbeatStudy.Editor
             PlaceSunShaftsAndParticles(envRoot.transform, shaftMesh, sunShaftMat, pollenMat, cloudMat);
 
             // 5. Study Player Rig & First-Person Avatar
-            GameObject rigGo = BuildStudyPlayerRig(leftHandMesh, rightHandMesh, torsoMesh, vignetteQuadMesh, avatarSkinMat, avatarClothMat, vignetteMat, out StudyEnvironmentRig envRig, out PeripheralHeartbeatVignette peripheralVignette);
+            GameObject rigGo = BuildStudyPlayerRig(leftHandMesh, rightHandMesh, torsoMesh, avatarSkinMat, avatarClothMat, vignetteMat, out StudyEnvironmentRig envRig, out PeripheralHeartbeatVignette peripheralVignette);
 
             // 6. Study Anchors (Spawn, Future Gaze Task Zone, Post-Condition VR Questionnaire Board)
             BuildStudyAnchors(qPanelMat, qAccentMat, envRig, envRoot, out InVRQuestionnaireDisplay questionnaireDisplay);
@@ -1783,30 +1785,6 @@ namespace VRHeartbeatStudy.Editor
             return mb.ToMesh("AvatarTorso", recalculateNormals: true);
         }
 
-        private static Mesh BuildPeripheralVignetteQuadMesh()
-        {
-            Mesh m = new Mesh { name = "PeripheralVignetteQuad" };
-            m.SetVertices(new List<Vector3>
-            {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3( 0.5f, -0.5f, 0f),
-                new Vector3( 0.5f,  0.5f, 0f),
-                new Vector3(-0.5f,  0.5f, 0f)
-            });
-            m.SetUVs(0, new List<Vector2>
-            {
-                new Vector2(0f, 0f),
-                new Vector2(1f, 0f),
-                new Vector2(1f, 1f),
-                new Vector2(0f, 1f)
-            });
-            m.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
-            m.SetNormals(new List<Vector3> { Vector3.back, Vector3.back, Vector3.back, Vector3.back });
-            // Generous bounds so clip-space overlay is never frustum-culled in VR stereo or any head orientation
-            m.bounds = new Bounds(Vector3.zero, Vector3.one * 200f);
-            return m;
-        }
-
         private static List<Mesh> BuildMeadowGrassChunks(System.Random rng)
         {
             const int gridCount = 3;
@@ -2631,7 +2609,6 @@ namespace VRHeartbeatStudy.Editor
             Mesh leftHandMesh,
             Mesh rightHandMesh,
             Mesh torsoMesh,
-            Mesh vignetteQuadMesh,
             Material skinMat,
             Material clothMat,
             Material vignetteMat,
@@ -2659,20 +2636,20 @@ namespace VRHeartbeatStudy.Editor
             cam.clearFlags = CameraClearFlags.Skybox;
             camGo.AddComponent<AudioListener>();
 
-            // Game-style stereo-safe Peripheral Heartbeat Vignette (unobstructed central FOV)
+            // Quest 3S Single-Pass Instanced Stereo optical peripheral heartbeat post-process
+            PeripheralHeartbeatOpticalPass opticalPass = camGo.AddComponent<PeripheralHeartbeatOpticalPass>();
+            opticalPass.effectMaterial = vignetteMat;
+            opticalPass.enabled = false;
+
             GameObject vignetteGo = new GameObject("PeripheralHeartbeatVignette");
             vignetteGo.transform.SetParent(camGo.transform);
-            vignetteGo.transform.localPosition = new Vector3(0f, 0f, 0.5f);
+            vignetteGo.transform.localPosition = Vector3.zero;
             vignetteGo.transform.localRotation = Quaternion.identity;
             vignetteGo.transform.localScale = Vector3.one;
-            vignetteGo.AddComponent<MeshFilter>().sharedMesh = vignetteQuadMesh;
-            MeshRenderer vignetteRend = vignetteGo.AddComponent<MeshRenderer>();
-            vignetteRend.sharedMaterial = vignetteMat;
-            vignetteRend.shadowCastingMode = ShadowCastingMode.Off;
-            vignetteRend.receiveShadows = false;
-            vignetteRend.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
             peripheralVignette = vignetteGo.AddComponent<PeripheralHeartbeatVignette>();
-            peripheralVignette.vignetteRenderer = vignetteRend;
+            peripheralVignette.opticalPass = opticalPass;
+            peripheralVignette.effectMaterial = vignetteMat;
+            peripheralVignette.ApplyStyleAndIntensity(VisualPulseStyle.Hybrid_AB, VisualPulseIntensityPreset.Balanced);
             peripheralVignette.SetActiveImmediate(false);
 
             GameObject gazeRef = new GameObject("GazeForwardReference");
