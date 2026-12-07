@@ -67,7 +67,7 @@ namespace VRHeartbeatStudy
         // Envelope shape per stage: segment start (fraction of stage duration) and relative amplitude.
         // Fast attack, then an exponential-like decay — the tactile analogue of a valve closure thump.
         private static readonly float[] SegmentStartFractions = { 0.00f, 0.30f, 0.58f };
-        private static readonly float[] SegmentAmplitudeShape = { 1.00f, 0.60f, 0.28f };
+        private static readonly float[] SegmentAmplitudeShape = { 1.00f, 0.72f, 0.42f };
         public const int SegmentsPerStage = 3;
         private const int MaxPendingSegments = SegmentsPerStage * 2;
 
@@ -81,13 +81,13 @@ namespace VRHeartbeatStudy
 
         [Header("S1 'Lub' (Primary Thump)")]
         [Range(0f, 1f)]
-        public float s1PeakAmplitude = 0.68f;
+        public float s1PeakAmplitude = 0.88f;
         [Range(0.030f, 0.160f)]
         public float s1DurationSec = 0.085f;
 
         [Header("S2 'Dub' (Softer Echo)")]
         [Range(0f, 1f)]
-        public float s2RelativeAmplitude = 0.62f;
+        public float s2RelativeAmplitude = 0.70f;
         [Range(0.025f, 0.140f)]
         public float s2DurationSec = 0.065f;
 
@@ -190,21 +190,21 @@ namespace VRHeartbeatStudy
             switch (preset)
             {
                 case HapticPulseIntensityPreset.Subtle:
-                    s1PeakAmplitude = 0.42f;
-                    s2RelativeAmplitude = 0.58f;
+                    s1PeakAmplitude = 0.58f;
+                    s2RelativeAmplitude = 0.60f;
                     s1DurationSec = 0.070f;
                     s2DurationSec = 0.055f;
                     break;
                 case HapticPulseIntensityPreset.Pronounced:
-                    s1PeakAmplitude = 0.92f;
-                    s2RelativeAmplitude = 0.66f;
+                    s1PeakAmplitude = 1.00f;
+                    s2RelativeAmplitude = 0.74f;
                     s1DurationSec = 0.100f;
                     s2DurationSec = 0.078f;
                     break;
                 case HapticPulseIntensityPreset.Balanced:
                 default:
-                    s1PeakAmplitude = 0.68f;
-                    s2RelativeAmplitude = 0.62f;
+                    s1PeakAmplitude = 0.88f;
+                    s2RelativeAmplitude = 0.70f;
                     s1DurationSec = 0.085f;
                     s2DurationSec = 0.065f;
                     break;

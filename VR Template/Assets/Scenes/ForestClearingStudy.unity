@@ -18977,7 +18977,7 @@ MonoBehaviour:
   desktopFullscreenCameraLock: 1
   desktopFullscreenDistance: 1.65
   vrTheaterDistance: 1.65
-  vrTheaterScale: 1.28
+  vrTheaterScale: 0.8
   vrRecenterAngleThresholdDeg: 52
   isolatedBackdropColor: {r: 0.045, g: 0.062, b: 0.088, a: 1}
   alignToGazeWhenShown: 1

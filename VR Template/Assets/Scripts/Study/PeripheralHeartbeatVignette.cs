@@ -66,6 +66,18 @@ namespace VRHeartbeatStudy
         [Range(0.6f, 1.2f)]
         public float aspectCompensation = 0.86f;
 
+        [Header("VR Headset Lens Compensation (XR only)")]
+        [Tooltip("On Quest the outer ~30% of each eye buffer sits at the blurry/hidden lens edge, so the " +
+                 "desktop-tuned periphery is barely visible. Scales the vignette radii inward and boosts " +
+                 "dimming/desaturation only while an XR device is active (desktop preview unchanged).")]
+        public bool applyVrLensCompensation = true;
+        [Range(0.55f, 1.0f)]
+        public float vrRadiusScale = 0.74f;
+        [Range(1.0f, 2.5f)]
+        public float vrDarkeningGain = 1.6f;
+        [Range(1.0f, 2.5f)]
+        public float vrDesaturationGain = 1.4f;
+
         public float CurrentPulseAmount { get; private set; }
         public float CurrentSystolicWave { get; private set; }
         public float CurrentVisibility { get; private set; }
@@ -433,6 +445,11 @@ namespace VRHeartbeatStudy
             EnsureOpticalPassResolved();
             if (opticalPass == null) return;
 
+            bool vrComp = applyVrLensCompensation && UnityEngine.XR.XRSettings.isDeviceActive;
+            float radiusMul = vrComp ? vrRadiusScale : 1f;
+            float darkMul = vrComp ? vrDarkeningGain : 1f;
+            float desatMul = vrComp ? vrDesaturationGain : 1f;
+
             opticalPass.ApplyParameters(
                 CurrentPulseAmount,
                 CurrentSystolicWave,
@@ -440,12 +457,12 @@ namespace VRHeartbeatStudy
                 restBlurStrength,
                 peakBlurStrength,
                 blurSpreadScale,
-                restDarkening,
-                peakDarkening,
-                restDesaturation,
-                peakDesaturation,
-                innerRadius,
-                outerRadius,
+                Mathf.Clamp(restDarkening * darkMul, 0f, 0.20f),
+                Mathf.Clamp(peakDarkening * darkMul, 0f, 0.60f),
+                Mathf.Clamp(restDesaturation * desatMul, 0f, 0.20f),
+                Mathf.Clamp(peakDesaturation * desatMul, 0f, 0.60f),
+                innerRadius * radiusMul,
+                outerRadius * radiusMul,
                 pulseInwardReach,
                 organicNoiseAmount,
                 aspectCompensation);

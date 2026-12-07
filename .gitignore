@@ -53,3 +53,8 @@ crashlytics-build.properties
 # Verification screenshots & local participant study data (never commit raw participant CSVs)
 Screenshots/
 StudyData/
+
+# Unity crash-recovery scene backups & Burst debug symbols (local only)
+_Recovery/
+_Recovery.meta
+*_BurstDebugInformation_DoNotShip/

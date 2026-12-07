@@ -39,6 +39,11 @@ namespace VRHeartbeatStudy
         [Range(0f, 0.10f)]
         public float gainJitterFraction = 0.05f;
 
+        [Header("Android / Quest Output Keep-Alive")]
+        [Tooltip("Loops an inaudible (-100 dBFS) signal so Unity's audio output suspension never stops the DSP " +
+                 "clock during silent baseline phases. Without it, PlayScheduled() beats can stay silent on Quest.")]
+        public bool keepAudioOutputAlive = true;
+
         // Read-only telemetry for verifiers & console
         public HeartbeatAudioProfile ActiveProfile => activeProfile;
         public double LastScheduledS1DspTime { get; private set; } = -1.0;
@@ -92,6 +97,7 @@ namespace VRHeartbeatStudy
 
         private System.Random _rng;
         private bool _initialized;
+        private AudioSource _keepAliveSource;
 
         private void Awake()
         {
@@ -110,6 +116,7 @@ namespace VRHeartbeatStudy
             _rng = new System.Random(20261128);
             BuildVoicePool();
             LoadAllBanks();
+            EnsureKeepAlive();
             ResetShuffleBags();
             _initialized = true;
         }
@@ -161,6 +168,14 @@ namespace VRHeartbeatStudy
                 }
 
                 _bankLoadedFromResources[p] = allFound;
+
+                // Preload sample data up front (import setting preloadAudioData = off) so the first
+                // scheduled beat never races a lazy load.
+                for (int i = 0; i < ClipsPerStage; i++)
+                {
+                    if (_s1Banks[p][i] != null) _s1Banks[p][i].LoadAudioData();
+                    if (_s2Banks[p][i] != null) _s2Banks[p][i].LoadAudioData();
+                }
 
                 if (!allFound)
                 {
@@ -214,6 +229,7 @@ namespace VRHeartbeatStudy
         public void TriggerHeartbeat(float manipulatedBpm, float masterVolume)
         {
             EnsureInitialized();
+            EnsureKeepAlive();
 
             int profileIdx = Mathf.Clamp((int)activeProfile, 0, ProfileCount - 1);
             int s1Idx = DrawFromBag(_s1Bag, ref _s1BagCursor, ref _prevS1Index);
@@ -257,6 +273,16 @@ namespace VRHeartbeatStudy
             LastS1ClipIndex = s1Idx;
             LastS2ClipIndex = s2Idx;
             ScheduledBeatCount++;
+
+            // Device diagnostics (logcat tag Unity): first beat + every 10th beat.
+            if (ScheduledBeatCount == 1 || ScheduledBeatCount % 10 == 0)
+            {
+                Debug.Log($"[HeartbeatAudioEngine] beat#{ScheduledBeatCount} dspTime={dspNow:F3} " +
+                          $"realtime={Time.realtimeSinceStartupAsDouble:F3} vol={vol:F2} " +
+                          $"s1={s1Clip.name}({s1Clip.loadState}) playingVoices={ActivePlayingVoices} " +
+                          $"keepAlive={(_keepAliveSource != null && _keepAliveSource.isPlaying)} " +
+                          $"listener={AudioListener.volume:F2}/paused={AudioListener.pause}");
+            }
         }
 
         public void StopAllScheduledVoices()
@@ -281,6 +307,49 @@ namespace VRHeartbeatStudy
             voice.volume = volume;
             voice.pitch = pitch;
             voice.PlayScheduled(dspTime);
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (!paused) EnsureKeepAlive();
+        }
+
+        /// <summary>
+        /// Keeps the Android/Quest audio output (and therefore AudioSettings.dspTime) running permanently.
+        /// </summary>
+        private void EnsureKeepAlive()
+        {
+            if (!keepAudioOutputAlive || !Application.isPlaying) return;
+
+            if (_keepAliveSource == null)
+            {
+                Transform t = transform.Find("AudioKeepAlive");
+                GameObject go = t != null ? t.gameObject : new GameObject("AudioKeepAlive");
+                go.transform.SetParent(transform, false);
+                _keepAliveSource = go.GetComponent<AudioSource>();
+                if (_keepAliveSource == null) _keepAliveSource = go.AddComponent<AudioSource>();
+
+                const int rate = 48000;
+                float[] data = new float[rate];
+                for (int i = 0; i < data.Length; i++)
+                {
+                    data[i] = (i & 1) == 0 ? 1e-5f : -1e-5f; // -100 dBFS at Nyquist: inaudible
+                }
+                AudioClip clip = AudioClip.Create("HeartbeatAudioKeepAlive", data.Length, 1, rate, false);
+                clip.SetData(data, 0);
+
+                _keepAliveSource.clip = clip;
+                _keepAliveSource.loop = true;
+                _keepAliveSource.playOnAwake = false;
+                _keepAliveSource.spatialBlend = 0f;
+                _keepAliveSource.priority = 0;
+                _keepAliveSource.volume = 1f;
+            }
+
+            if (!_keepAliveSource.isPlaying)
+            {
+                _keepAliveSource.Play();
+            }
         }
 
         private void ResetShuffleBags()

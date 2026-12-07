@@ -68,8 +68,8 @@ namespace VRHeartbeatStudy
             _runtimeMaterial.SetFloat(PeakDarkeningId, Mathf.Clamp(peakDarkening, 0f, 0.60f));
             _runtimeMaterial.SetFloat(RestDesaturationId, Mathf.Clamp(restDesaturation, 0f, 0.20f));
             _runtimeMaterial.SetFloat(PeakDesaturationId, Mathf.Clamp(peakDesaturation, 0f, 0.60f));
-            _runtimeMaterial.SetFloat(InnerRadiusId, Mathf.Clamp(innerRadius, 0.40f, 0.90f));
-            _runtimeMaterial.SetFloat(OuterRadiusId, Mathf.Clamp(outerRadius, 0.85f, 1.45f));
+            _runtimeMaterial.SetFloat(InnerRadiusId, Mathf.Clamp(innerRadius, 0.30f, 0.90f));
+            _runtimeMaterial.SetFloat(OuterRadiusId, Mathf.Clamp(outerRadius, 0.70f, 1.45f));
             _runtimeMaterial.SetFloat(PulseInwardReachId, Mathf.Clamp(pulseInwardReach, 0f, 0.22f));
             _runtimeMaterial.SetFloat(OrganicNoiseAmountId, Mathf.Clamp(organicNoiseAmount, 0f, 0.35f));
             _runtimeMaterial.SetFloat(AspectCompensationId, Mathf.Clamp(aspectCompensation, 0.6f, 1.2f));

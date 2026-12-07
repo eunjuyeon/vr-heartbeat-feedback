@@ -100,7 +100,7 @@ namespace VRHeartbeatStudy
         public bool desktopFullscreenCameraLock = true;
         public float desktopFullscreenDistance = 1.65f;
         public float vrTheaterDistance = 1.65f;
-        public float vrTheaterScale = 1.28f;
+        public float vrTheaterScale = 0.8f;
         public float vrRecenterAngleThresholdDeg = 52f;
         public Color isolatedBackdropColor = new Color(0.045f, 0.062f, 0.088f, 1f);
 
@@ -963,7 +963,7 @@ namespace VRHeartbeatStudy
                 "Hinweis: Sobald Sie starten, wird die Waldlichtung eingeblendet.";
 
             _startBlockBtn.Label.text = $"Block {nextTrialNum} starten";
-            _footerText.text = "Klicken / Enter / Trigger zum Starten   |   Esc / Abbrechen für sicheren Ausstieg";
+            _footerText.text = "Klicken / Enter / Trigger zum Starten   |   Esc / B-Taste / Abbrechen: Ausstieg";
 
             ShowScreenGroup(BoardScreen.BetweenBlocksReady);
             RefreshVisualStates();
@@ -990,7 +990,7 @@ namespace VRHeartbeatStudy
             _focusActionCol = 0;
 
             _subHeaderText.text = "Bitte bewerten Sie den soeben erlebten Durchgang (ohne Zeitdruck):";
-            _footerText.text = "Maus / VR-Laser klicken & ziehen   |   Tastatur: ↑↓ Zeile, ←→ Wert, Enter   |   Esc: Exit";
+            _footerText.text = "Maus / VR-Laser klicken & ziehen   |   Tastatur: ↑↓ Zeile, ←→ Wert, Enter   |   Esc / B-Taste: Exit";
 
             UpdateSurveyHeaderAndSubmitLabel();
             ShowScreenGroup(BoardScreen.InterBlockSurvey);
@@ -1207,7 +1207,7 @@ namespace VRHeartbeatStudy
             }
             if (_contentRoot != null)
             {
-                float s = XRSettings.isDeviceActive ? Mathf.Max(0.8f, vrTheaterScale) : 1.0f;
+                float s = XRSettings.isDeviceActive ? Mathf.Max(0.5f, vrTheaterScale) : 1.0f;
                 _contentRoot.localScale = Vector3.one * s;
             }
         }
@@ -1324,6 +1324,74 @@ namespace VRHeartbeatStudy
             if (confirm) ActivateFocusedControl();
         }
 
+        [Header("VR Laser Aim")]
+        [Tooltip("Use the controller's OpenXR aim/pointer pose (same ray as the Quest system menu) instead of " +
+                 "the grip pose, so a relaxed wrist points straight at the board.")]
+        public bool usePointerAimPose = true;
+        [Tooltip("Fallback only (no pointer pose exposed): extra downward pitch applied to the grip pose ray.")]
+        [Range(-60f, 60f)]
+        public float gripRayPitchOffsetDeg = 0f;
+
+        private static readonly List<InputFeatureUsage> s_UsageScratch = new List<InputFeatureUsage>();
+        private string _pointerUsageDeviceName;
+        private InputFeatureUsage<Vector3> _pointerPosUsage;
+        private InputFeatureUsage<Quaternion> _pointerRotUsage;
+        private bool _hasPointerUsages;
+
+        /// <summary>
+        /// Resolves the OpenXR aim pose usages ("PointerPosition"/"PointerRotation") once per device.
+        /// </summary>
+        private bool ResolvePointerUsages(InputDevice device)
+        {
+            if (!device.isValid) return false;
+            if (_pointerUsageDeviceName == device.name) return _hasPointerUsages;
+
+            _pointerUsageDeviceName = device.name;
+            _hasPointerUsages = false;
+            bool hasPos = false;
+            bool hasRot = false;
+            s_UsageScratch.Clear();
+            if (device.TryGetFeatureUsages(s_UsageScratch))
+            {
+                for (int i = 0; i < s_UsageScratch.Count; i++)
+                {
+                    InputFeatureUsage u = s_UsageScratch[i];
+                    string n = u.name.ToLowerInvariant();
+                    if (!n.Contains("pointer") && !n.Contains("aim")) continue;
+                    if (!hasPos && u.type == typeof(Vector3) && n.Contains("position"))
+                    {
+                        _pointerPosUsage = u.As<Vector3>();
+                        hasPos = true;
+                    }
+                    else if (!hasRot && u.type == typeof(Quaternion) && n.Contains("rotation"))
+                    {
+                        _pointerRotUsage = u.As<Quaternion>();
+                        hasRot = true;
+                    }
+                }
+            }
+            _hasPointerUsages = hasPos && hasRot;
+            Debug.Log($"[InVRQuestionnaireDisplay] Laser aim source for '{device.name}': " +
+                      (_hasPointerUsages ? $"pointer pose ({_pointerPosUsage.name}/{_pointerRotUsage.name})" : "grip pose fallback"));
+            return _hasPointerUsages;
+        }
+
+        private Ray BuildControllerRay(InputDevice hand, Transform gripAnchor)
+        {
+            Transform space = gripAnchor.parent;
+            if (usePointerAimPose && ResolvePointerUsages(hand) &&
+                hand.TryGetFeatureValue(_pointerPosUsage, out Vector3 pPos) &&
+                hand.TryGetFeatureValue(_pointerRotUsage, out Quaternion pRot))
+            {
+                Vector3 worldPos = space != null ? space.TransformPoint(pPos) : pPos;
+                Quaternion worldRot = space != null ? space.rotation * pRot : pRot;
+                return new Ray(worldPos, worldRot * Vector3.forward);
+            }
+
+            Vector3 dir = Quaternion.AngleAxis(gripRayPitchOffsetDeg, gripAnchor.right) * gripAnchor.forward;
+            return new Ray(gripAnchor.position, dir);
+        }
+
         private void UpdateVrInput()
         {
             Transform rayOrigin = rightHandAnchor != null ? rightHandAnchor : leftHandAnchor;
@@ -1337,7 +1405,7 @@ namespace VRHeartbeatStudy
 
             if (rayOrigin != null)
             {
-                Ray ray = new Ray(rayOrigin.position, rayOrigin.forward);
+                Ray ray = BuildControllerRay(rightHand, rayOrigin);
                 RaycastAllBoard(ray, out widgetHit, out hitInfo, out onBoard);
                 _pointerOverBoard = onBoard || widgetHit != null;
 

@@ -69,6 +69,10 @@ namespace VRHeartbeatStudy
         private bool _externalViewOverride;
         private bool _wasVrSnapTurnActive;
 
+        private static readonly System.Collections.Generic.List<XRInputSubsystem> s_InputSubsystems =
+            new System.Collections.Generic.List<XRInputSubsystem>();
+        private bool _floorOriginApplied;
+
         private void Awake()
         {
             AutoResolveReferences();
@@ -78,6 +82,67 @@ namespace VRHeartbeatStudy
         private void Start()
         {
             ApplyRigStateImmediate();
+        }
+
+        private void OnEnable()
+        {
+            Application.onBeforeRender += OnBeforeRenderXR;
+        }
+
+        private void OnDisable()
+        {
+            Application.onBeforeRender -= OnBeforeRenderXR;
+        }
+
+        /// <summary>
+        /// OpenXR (XR Plug-in Management) does not move the camera by itself: apply the HMD pose
+        /// explicitly. Runs in Update and again right before rendering to keep head latency minimal.
+        /// </summary>
+        private void OnBeforeRenderXR()
+        {
+            if (!XRSettings.isDeviceActive) return;
+            UpdateXRHeadPose();
+            UpdateXRHandAnchors();
+        }
+
+        /// <summary>
+        /// Requests a floor-level tracking origin so the tracked head height is the participant's
+        /// real eye height (seated or standing) rather than 0 m at the startup head position.
+        /// </summary>
+        private void EnsureFloorTrackingOrigin()
+        {
+            if (_floorOriginApplied) return;
+            SubsystemManager.GetSubsystems(s_InputSubsystems);
+            for (int i = 0; i < s_InputSubsystems.Count; i++)
+            {
+                XRInputSubsystem subsystem = s_InputSubsystems[i];
+                if (subsystem == null || !subsystem.running) continue;
+                if ((subsystem.GetSupportedTrackingOriginModes() & TrackingOriginModeFlags.Floor) != 0 &&
+                    subsystem.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor))
+                {
+                    _floorOriginApplied = true;
+                }
+            }
+        }
+
+        private void UpdateXRHeadPose()
+        {
+            if (headCamera == null) return;
+            InputDevice head = InputDevices.GetDeviceAtXRNode(XRNode.CenterEye);
+            if (!head.isValid) head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+            if (!head.isValid) return;
+
+            Transform cam = headCamera.transform;
+            if (head.TryGetFeatureValue(CommonUsages.centerEyePosition, out Vector3 pos) ||
+                head.TryGetFeatureValue(CommonUsages.devicePosition, out pos))
+            {
+                cam.localPosition = pos;
+            }
+            if (head.TryGetFeatureValue(CommonUsages.centerEyeRotation, out Quaternion rot) ||
+                head.TryGetFeatureValue(CommonUsages.deviceRotation, out rot))
+            {
+                cam.localRotation = rot;
+            }
         }
 
         private void AutoResolveReferences()
@@ -164,10 +229,15 @@ namespace VRHeartbeatStudy
 
             if (xrActive)
             {
-                if (trackingOrigin != null && trackingOrigin.localPosition != Vector3.zero)
+                EnsureFloorTrackingOrigin();
+                // Floor origin: tracked head Y is already the real eye height. Device origin fallback:
+                // lift the origin by the configured posture eye height so the head isn't at ground level.
+                Vector3 originPos = _floorOriginApplied ? Vector3.zero : new Vector3(0f, CurrentEyeHeight, 0f);
+                if (trackingOrigin != null && trackingOrigin.localPosition != originPos)
                 {
-                    trackingOrigin.localPosition = Vector3.zero;
+                    trackingOrigin.localPosition = originPos;
                 }
+                UpdateXRHeadPose();
                 UpdateXRTurnControls();
                 UpdateXRHandAnchors();
             }

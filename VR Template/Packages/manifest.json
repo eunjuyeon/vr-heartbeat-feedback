@@ -1,6 +1,11 @@
 {
   "dependencies": {
+    "com.unity.ai.assistant": "2.21.0-pre.2",
+    "com.unity.ai.inference": "2.6.1",
     "com.unity.multiplayer.center": "1.0.1",
+    "com.unity.pipeline": "0.10.0-exp.1",
+    "com.unity.xr.management": "4.7.0",
+    "com.unity.xr.openxr": "1.16.1",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.adaptiveperformance": "1.0.0",
     "com.unity.modules.ai": "1.0.0",
@@ -34,9 +39,6 @@
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
-    "com.unity.modules.xr": "1.0.0",
-    "com.unity.ai.assistant": "2.21.0-pre.2",
-    "com.unity.ai.inference": "2.6.1",
-    "com.unity.pipeline": "0.10.0-exp.1"
+    "com.unity.modules.xr": "1.0.0"
   }
 }

@@ -119,6 +119,9 @@ namespace VRHeartbeatStudy
         private string _lastExitSummaryStatus = "Abgeschlossen";
         private bool _wasMenuButtonPressed;
 
+        [Tooltip("Test-run modes only: B (right) / Menu (left) / Esc saves & exits instantly without the confirm dialog.")]
+        public bool quickExitInTestRuns = true;
+
         private Rect _consoleGuiRect;
         private Rect _statusBarGuiRect;
         private bool _consoleGuiVisibleThisFrame;
@@ -753,6 +756,18 @@ namespace VRHeartbeatStudy
             }
 
             if (!desktopEsc && !vrMenuPressed) return;
+
+            // Test-run modes: one press of B / left Menu / Esc saves and exits immediately (no confirm
+            // dialog) so pilot walkthroughs can be cut short quickly. Full study keeps the confirm step.
+            if (quickExitInTestRuns && runMode != StudyRunMode.FullStudy_3x2 && !_isExitConfirmOpen &&
+                (CurrentState == SessionState.Running_Baseline ||
+                 CurrentState == SessionState.Running_Feedback ||
+                 CurrentState == SessionState.Questionnaire_Washout ||
+                 CurrentState == SessionState.BetweenTrials_Ready))
+            {
+                AbortSession("aborted_by_user", "quick_test_exit");
+                return;
+            }
 
             if (_isExitConfirmOpen)
             {
