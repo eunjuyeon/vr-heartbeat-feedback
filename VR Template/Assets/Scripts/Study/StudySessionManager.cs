@@ -60,6 +60,7 @@ namespace VRHeartbeatStudy
         public StudyEnvironmentRig environmentRig;
         public StudyDataLogger dataLogger;
         public InVRQuestionnaireDisplay questionnaireDisplay;
+        public ControllerPointerTargetTask pointerTargetTask;
 
         [Header("Participant & Protocol Configuration")]
         public StudyRunMode runMode = StudyRunMode.AudioTestRun_Quick;
@@ -173,6 +174,7 @@ namespace VRHeartbeatStudy
 
         private void Start()
         {
+            pointerTargetTask?.StopTask("setup");
             if (CurrentState == SessionState.Idle_Setup && !_isExitConfirmOpen)
             {
                 ShowStartMenuOnBoard();
@@ -187,6 +189,7 @@ namespace VRHeartbeatStudy
             if (environmentRig == null) environmentRig = FindFirstObjectByType<StudyEnvironmentRig>();
             if (dataLogger == null) dataLogger = FindFirstObjectByType<StudyDataLogger>();
             if (questionnaireDisplay == null) questionnaireDisplay = FindFirstObjectByType<InVRQuestionnaireDisplay>();
+            if (pointerTargetTask == null) pointerTargetTask = FindFirstObjectByType<ControllerPointerTargetTask>();
         }
 
         private void OnEnable()
@@ -260,6 +263,7 @@ namespace VRHeartbeatStudy
 
         public void ReturnToSetupMenu()
         {
+            pointerTargetTask?.StopTask("return_to_setup");
             _isExitConfirmOpen = false;
             _pendingExitContext = PendingExitContext.None;
             CurrentEpochIndex = -1;
@@ -282,6 +286,7 @@ namespace VRHeartbeatStudy
         public void StartParticipantSession(string overrideParticipantId = null, int? overrideLatinRow = null)
         {
             ResolveReferences();
+            pointerTargetTask?.StopTask("session_setup");
 
             if (!string.IsNullOrWhiteSpace(overrideParticipantId))
             {
@@ -369,6 +374,14 @@ namespace VRHeartbeatStudy
 
             dataLogger?.BeginEpoch(CurrentTrialIndex + 1, cond, "Baseline", 0, "T0_Baseline");
             SetState(SessionState.Running_Baseline);
+            if (pointerTargetTask != null && pointerTargetTask.enableTask && pointerTargetTask.activeDuringBaseline)
+            {
+                pointerTargetTask.StartTrialTask(recenterArc: true);
+            }
+            else
+            {
+                pointerTargetTask?.StopTask("baseline_task_disabled");
+            }
             OnTrialStarted?.Invoke(CurrentTrialIndex + 1, cond);
         }
 
@@ -458,6 +471,7 @@ namespace VRHeartbeatStudy
 
         private void CompleteSessionNormally()
         {
+            pointerTargetTask?.StopTask("session_completed");
             if (feedbackController != null)
             {
                 feedbackController.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
@@ -482,6 +496,7 @@ namespace VRHeartbeatStudy
 
             _isExitConfirmOpen = true;
             _pendingExitContext = PendingExitContext.ManualAbort;
+            pointerTargetTask?.SetPaused(true);
 
             if (feedbackController != null)
             {
@@ -535,6 +550,7 @@ namespace VRHeartbeatStudy
             {
                 case SessionState.Running_Baseline:
                     questionnaireDisplay?.Hide();
+                    pointerTargetTask?.SetPaused(false);
                     break;
                 case SessionState.Running_Feedback:
                     questionnaireDisplay?.Hide();
@@ -542,11 +558,14 @@ namespace VRHeartbeatStudy
                     {
                         feedbackController.SetCondition(cond.Modality, cond.Speed);
                     }
+                    pointerTargetTask?.SetPaused(false);
                     break;
                 case SessionState.Questionnaire_Washout:
+                    pointerTargetTask?.StopTask("questionnaire_washout");
                     ShowSurveyOnBoard();
                     break;
                 case SessionState.BetweenTrials_Ready:
+                    pointerTargetTask?.StopTask("between_trials");
                     ShowBetweenBlocksOnBoard();
                     break;
             }
@@ -554,6 +573,7 @@ namespace VRHeartbeatStudy
 
         public void AbortSession(string status, string exitReason)
         {
+            pointerTargetTask?.StopTask("session_aborted");
             if (CurrentEpochIndex >= 0 && dataLogger != null &&
                 (CurrentState == SessionState.Running_Baseline || CurrentState == SessionState.Running_Feedback))
             {
@@ -588,6 +608,7 @@ namespace VRHeartbeatStudy
                 return;
             }
 
+            pointerTargetTask?.StopTask("trial_restarted");
             if (CurrentEpochIndex >= 0 && dataLogger != null)
             {
                 dataLogger.FinalizeEpoch(ActiveEpochDurationSec);
@@ -792,10 +813,22 @@ namespace VRHeartbeatStudy
                 feedbackController.SetCondition(cond.Modality, cond.Speed);
             }
             SetState(SessionState.Running_Feedback);
+            if (pointerTargetTask != null && pointerTargetTask.enableTask && pointerTargetTask.activeDuringFeedback)
+            {
+                if (!pointerTargetTask.IsTaskActive)
+                {
+                    pointerTargetTask.StartTrialTask(recenterArc: true);
+                }
+            }
+            else
+            {
+                pointerTargetTask?.StopTask("feedback_task_disabled");
+            }
         }
 
         private void TransitionFeedbackToQuestionnaire()
         {
+            pointerTargetTask?.StopTask("questionnaire_washout");
             FinalizeActiveEpoch();
             CurrentEpochIndex = -1;
             PhaseElapsedSec = 0f;
@@ -1017,7 +1050,7 @@ namespace VRHeartbeatStudy
             bool isBaseline = CurrentState == SessionState.Running_Baseline;
             bool showVisualStyleBar = !isBaseline && cond.Modality == FeedbackModality.Visual &&
                                       feedbackController != null && feedbackController.peripheralVignette != null;
-            float barW = Mathf.Min(Screen.width - 32f, showVisualStyleBar ? 900f : 720f);
+            float barW = Mathf.Min(Screen.width - 32f, showVisualStyleBar ? 940f : 800f);
             const float barH = 66f;
             _statusBarGuiRect = new Rect(16f, Screen.height - barH - 16f, barW, barH);
             _statusBarGuiVisibleThisFrame = true;
@@ -1030,6 +1063,14 @@ namespace VRHeartbeatStudy
                 : (feedbackController != null ? Mathf.RoundToInt(feedbackController.simulatedBpm) : 0);
             bool beatFlash = !isBaseline && feedbackController != null && (Time.unscaledTime - feedbackController.LastBeatUnityTime) < 0.22f;
             string beatDot = isBaseline ? "<color=#90A4AE>○</color>" : (beatFlash ? "<color=#66BB6A>●</color>" : "<color=#455A64>●</color>");
+            string taskStatus = string.Empty;
+            if (pointerTargetTask != null && pointerTargetTask.IsTaskActive)
+            {
+                string aimPart = pointerTargetTask.IsAimedAtTarget
+                    ? $" ({Mathf.RoundToInt(pointerTargetTask.CurrentDwellProgress01 * 100f)}%)"
+                    : string.Empty;
+                taskStatus = $"  |  <b>Punkte:</b> {pointerTargetTask.TargetsCompletedInTrial}{aimPart}";
+            }
 
             GUILayout.BeginArea(_statusBarGuiRect, _boxStyle);
             GUILayout.BeginHorizontal();
@@ -1037,7 +1078,7 @@ namespace VRHeartbeatStudy
                 $"<b>Block {CurrentTrialIndex + 1}/{PlannedTrialCount}</b> ({cond.Modality})  |  " +
                 $"<b>Phase:</b> {(isBaseline ? "Baseline" : $"{cond.Modality}-Feedback")}  |  " +
                 $"<b>Epoche:</b> {(CurrentEpochIndex >= 0 ? $"T{CurrentEpochIndex}" : "-")}  |  " +
-                $"<b>Rest:</b> {remaining:F0}s  |  <b>Puls:</b> {bpm} BPM {beatDot}",
+                $"<b>Rest:</b> {remaining:F0}s  |  <b>Puls:</b> {bpm} BPM {beatDot}{taskStatus}",
                 _labelStyle
             );
             GUILayout.EndHorizontal();
@@ -1317,6 +1358,14 @@ namespace VRHeartbeatStudy
                 if (GUILayout.Button("Seated")) environmentRig.SetPosture(PostureMode.Seated);
                 if (GUILayout.Button("Standing")) environmentRig.SetPosture(PostureMode.Standing);
                 GUILayout.EndHorizontal();
+            }
+
+            if (pointerTargetTask != null)
+            {
+                pointerTargetTask.enableTask = GUILayout.Toggle(
+                    pointerTargetTask.enableTask,
+                    $" Nebenaufgabe ({pointerTargetTask.dwellDurationSec:F1} s Pointer)  [Block: {pointerTargetTask.TargetsCompletedInTrial}, Gesamt: {pointerTargetTask.TargetsCompletedTotal}]"
+                );
             }
 
             if (feedbackController != null)

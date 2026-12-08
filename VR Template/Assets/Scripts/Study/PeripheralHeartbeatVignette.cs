@@ -238,6 +238,7 @@ namespace VRHeartbeatStudy
 
         public void SetActiveImmediate(bool active)
         {
+            if (this == null) return;
             IsTargetActive = active;
             _isOneShotPreview = false;
             CurrentVisibility = active ? 1f : 0f;
@@ -420,6 +421,7 @@ namespace VRHeartbeatStudy
 
         private void EnsureOpticalPassResolved()
         {
+            if (this == null) return;
             if (opticalPass == null)
             {
                 Camera cam = GetComponentInParent<Camera>();
@@ -427,7 +429,7 @@ namespace VRHeartbeatStudy
                 if (cam != null)
                 {
                     opticalPass = cam.GetComponent<PeripheralHeartbeatOpticalPass>();
-                    if (opticalPass == null)
+                    if (opticalPass == null && (IsTargetActive || CurrentVisibility > 0.001f))
                     {
                         opticalPass = cam.gameObject.AddComponent<PeripheralHeartbeatOpticalPass>();
                     }
@@ -442,6 +444,7 @@ namespace VRHeartbeatStudy
 
         private void PushShaderProperties()
         {
+            if (this == null) return;
             EnsureOpticalPassResolved();
             if (opticalPass == null) return;
 

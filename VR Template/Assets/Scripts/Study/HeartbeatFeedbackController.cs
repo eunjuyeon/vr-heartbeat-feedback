@@ -166,9 +166,9 @@ namespace VRHeartbeatStudy
             {
                 polarReceiver.OnHeartbeatTriggered.RemoveListener(OnHeartbeat);
             }
-            hapticEngine?.StopAllHaptics();
-            peripheralVignette?.SetActiveImmediate(false);
-            audioEngine?.StopAllScheduledVoices();
+            if (hapticEngine != null) hapticEngine.StopAllHaptics();
+            if (peripheralVignette != null) peripheralVignette.SetActiveImmediate(false);
+            if (audioEngine != null) audioEngine.StopAllScheduledVoices();
         }
 
         public void SetCondition(FeedbackModality modality, FeedbackSpeed speed)

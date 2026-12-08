@@ -417,10 +417,10 @@ namespace VRHeartbeatStudy.Editor
             GameObject rigGo = BuildStudyPlayerRig(leftHandMesh, rightHandMesh, torsoMesh, avatarSkinMat, avatarClothMat, vignetteMat, out StudyEnvironmentRig envRig, out PeripheralHeartbeatVignette peripheralVignette);
 
             // 6. Study Anchors (Spawn, Future Gaze Task Zone, Post-Condition VR Questionnaire Board)
-            BuildStudyAnchors(qPanelMat, qAccentMat, envRig, envRoot, out InVRQuestionnaireDisplay questionnaireDisplay);
+            BuildStudyAnchors(qPanelMat, qAccentMat, envRig, envRoot, out InVRQuestionnaireDisplay questionnaireDisplay, out ControllerPointerTargetTask pointerTargetTask);
 
             // 7. Study Systems (Polar Receiver, Feedback Controller, Protocol Config, Session Manager, Data Logger)
-            BuildStudySystems(envRig, peripheralVignette, questionnaireDisplay);
+            BuildStudySystems(envRig, peripheralVignette, questionnaireDisplay, pointerTargetTask);
 
             // 8. Save Scene & Configure Build Settings
             if (!Directory.Exists("Assets/Scenes"))
@@ -2705,7 +2705,8 @@ namespace VRHeartbeatStudy.Editor
             Material qAccentMat,
             StudyEnvironmentRig envRig,
             GameObject envRoot,
-            out InVRQuestionnaireDisplay questionnaireDisplay)
+            out InVRQuestionnaireDisplay questionnaireDisplay,
+            out ControllerPointerTargetTask pointerTargetTask)
         {
             GameObject anchors = new GameObject("StudyAnchors");
 
@@ -2735,12 +2736,22 @@ namespace VRHeartbeatStudy.Editor
             questionnaireDisplay.leftHandAnchor = envRig != null ? envRig.leftHandAnchor : null;
             questionnaireDisplay.environmentRoot = envRoot;
             surveyGizmo.questionnaireSize = questionnaireDisplay.panelSize;
+
+            pointerTargetTask = gazeZone.AddComponent<ControllerPointerTargetTask>();
+            pointerTargetTask.dwellDurationSec = 3.0f;
+            pointerTargetTask.headCamera = envRig != null ? envRig.headCamera : null;
+            pointerTargetTask.leftHandAnchor = envRig != null ? envRig.leftHandAnchor : null;
+            pointerTargetTask.rightHandAnchor = envRig != null ? envRig.rightHandAnchor : null;
+            pointerTargetTask.questionnaireDisplay = questionnaireDisplay;
+            pointerTargetTask.zoneGizmo = gazeGizmo;
+            pointerTargetTask.targetShader = Shader.Find("Sprites/Default");
         }
 
         private static void BuildStudySystems(
             StudyEnvironmentRig envRig,
             PeripheralHeartbeatVignette peripheralVignette,
-            InVRQuestionnaireDisplay questionnaireDisplay)
+            InVRQuestionnaireDisplay questionnaireDisplay,
+            ControllerPointerTargetTask pointerTargetTask)
         {
             GameObject systems = new GameObject("StudySystems");
 
@@ -2801,6 +2812,11 @@ namespace VRHeartbeatStudy.Editor
             dataLogger.minContactPct = 85f;
             dataLogger.artifactDeviationThreshold = 0.25f;
 
+            if (pointerTargetTask != null)
+            {
+                pointerTargetTask.dataLogger = dataLogger;
+            }
+
             GameObject sessionGo = new GameObject("StudySessionManager");
             sessionGo.transform.SetParent(systems.transform);
             StudySessionManager sessionManager = sessionGo.AddComponent<StudySessionManager>();
@@ -2810,6 +2826,7 @@ namespace VRHeartbeatStudy.Editor
             sessionManager.environmentRig = envRig;
             sessionManager.dataLogger = dataLogger;
             sessionManager.questionnaireDisplay = questionnaireDisplay;
+            sessionManager.pointerTargetTask = pointerTargetTask;
             sessionManager.runMode = StudyRunMode.AudioTestRun_Quick;
             sessionManager.participantId = "P01";
             sessionManager.autoAssignRowFromParticipantId = true;

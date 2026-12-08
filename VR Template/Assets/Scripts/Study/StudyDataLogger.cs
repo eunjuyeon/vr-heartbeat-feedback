@@ -87,6 +87,8 @@ namespace VRHeartbeatStudy
         [Header("Export Path & Validity Settings")]
         [Tooltip("When running inside the Unity Editor, writes to <ProjectRoot>/StudyData/ instead of persistentDataPath.")]
         public bool saveInsideProjectInEditor = true;
+        [Tooltip("In desktop standalone builds (macOS/Windows/Linux), saves to Documents/VRHeartbeatStudy_Data instead of hidden Application Support/AppData (falls back to persistentDataPath if access is denied).")]
+        public bool saveToDocumentsInStandalone = true;
         [HideInInspector]
         public string overrideRootDirectory = string.Empty;
 
@@ -107,6 +109,7 @@ namespace VRHeartbeatStudy
         private StreamWriter _subjectiveWriter;
         private StreamWriter _rrWriter;
         private StreamWriter _eventsWriter;
+        private StreamWriter _pointerTaskWriter;
         private SessionMetadata _metadata;
 
         // Current epoch accumulation state (strictly window-bounded, never leaks across epochs)
@@ -147,7 +150,50 @@ namespace VRHeartbeatStudy
                 return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "StudyData"));
             }
 #endif
+#if UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
+            if (saveToDocumentsInStandalone)
+            {
+                string docsDir = ResolveDesktopDocumentsDirectory();
+                if (!string.IsNullOrWhiteSpace(docsDir))
+                {
+                    return Path.Combine(docsDir, "VRHeartbeatStudy_Data");
+                }
+            }
+#endif
             return Path.Combine(Application.persistentDataPath, "StudyData");
+        }
+
+        private static string ResolveDesktopDocumentsDirectory()
+        {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+#if UNITY_STANDALONE_OSX
+            if (string.IsNullOrWhiteSpace(docs))
+            {
+                docs = Environment.GetEnvironmentVariable("HOME");
+            }
+            if (!string.IsNullOrWhiteSpace(docs))
+            {
+                docs = docs.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (!string.Equals(Path.GetFileName(docs), "Documents", StringComparison.OrdinalIgnoreCase))
+                {
+                    docs = Path.Combine(docs, "Documents");
+                }
+            }
+#endif
+            return docs;
+        }
+
+        private static string CreateUniqueSessionDirectory(string root, string safeId, string stamp)
+        {
+            Directory.CreateDirectory(root);
+            string folder = Path.Combine(root, $"{safeId}_{stamp}");
+            int suffix = 1;
+            while (Directory.Exists(folder))
+            {
+                folder = Path.Combine(root, $"{safeId}_{stamp}_{suffix++}");
+            }
+            Directory.CreateDirectory(folder);
+            return folder;
         }
 
         public bool StartSession(
@@ -167,16 +213,21 @@ namespace VRHeartbeatStudy
 
             string safeId = SanitizeFileSegment(string.IsNullOrWhiteSpace(participantId) ? "P01" : participantId.Trim());
             string stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-            string root = GetStudyDataRootPath();
-            Directory.CreateDirectory(root);
-
-            string folder = Path.Combine(root, $"{safeId}_{stamp}");
-            int suffix = 1;
-            while (Directory.Exists(folder))
+            string primaryRoot = GetStudyDataRootPath();
+            string fallbackRoot = Path.Combine(Application.persistentDataPath, "StudyData");
+            string folder;
+            try
             {
-                folder = Path.Combine(root, $"{safeId}_{stamp}_{suffix++}");
+                folder = CreateUniqueSessionDirectory(primaryRoot, safeId, stamp);
+                string probePath = Path.Combine(folder, ".write_test");
+                File.WriteAllText(probePath, "ok", Utf8NoBom);
+                File.Delete(probePath);
             }
-            Directory.CreateDirectory(folder);
+            catch (Exception ex) when (!string.Equals(primaryRoot, fallbackRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogWarning($"[StudyDataLogger] Could not write to '{primaryRoot}' ({ex.Message}); falling back to '{fallbackRoot}'.");
+                folder = CreateUniqueSessionDirectory(fallbackRoot, safeId, stamp);
+            }
             ActiveSessionDirectory = folder;
 
             _recentValidRrHistory.Clear();
@@ -227,6 +278,10 @@ namespace VRHeartbeatStudy
                 _eventsWriter = OpenCsvWriter(
                     Path.Combine(folder, "feedback_events.csv"),
                     "participant_id,trial_index,condition_code,modality,speed_condition,phase,epoch_index,unity_time_s,utc_iso,true_bpm,manipulated_bpm,prediction_error_ms,simulated"
+                );
+                _pointerTaskWriter = OpenCsvWriter(
+                    Path.Combine(folder, "pointer_task_events.csv"),
+                    "participant_id,trial_index,condition_code,modality,speed,phase,epoch_index,target_index,event_type,unity_time_s,utc_iso,yaw_deg,pitch_deg,distance_m,time_to_first_hit_s,completion_time_s,dwell_duration_s,hand_used"
                 );
 
                 WriteMetadataFile();
@@ -333,6 +388,46 @@ namespace VRHeartbeatStudy
                 ));
                 _eventsWriter.Flush();
             }
+        }
+
+        public void RecordPointerTaskEvent(
+            int targetIndex,
+            string eventType,
+            float yawDeg,
+            float pitchDeg,
+            float distanceM,
+            float timeToFirstHitSec,
+            float completionTimeSec,
+            float dwellDurationSec,
+            string handUsed)
+        {
+            if (!IsSessionOpen || _pointerTaskWriter == null) return;
+
+            string utcIso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+            string firstHitStr = float.IsNaN(timeToFirstHitSec) ? "NaN" : F(timeToFirstHitSec, 3);
+            string compTimeStr = float.IsNaN(completionTimeSec) ? "NaN" : F(completionTimeSec, 3);
+
+            _pointerTaskWriter.WriteLine(string.Join(",",
+                Csv(_metadata.participant_id),
+                I(_curTrialIndex),
+                Csv(_curCondition.ConditionCode),
+                Csv(_curCondition.Modality.ToString()),
+                Csv(_curCondition.Speed.ToString()),
+                Csv(_curPhase),
+                I(_curEpochIndex),
+                I(targetIndex),
+                Csv(eventType),
+                F(Time.unscaledTime, 3),
+                Csv(utcIso),
+                F(yawDeg, 2),
+                F(pitchDeg, 2),
+                F(distanceM, 2),
+                firstHitStr,
+                compTimeStr,
+                F(dwellDurationSec, 3),
+                Csv(handUsed ?? string.Empty)
+            ));
+            _pointerTaskWriter.Flush();
         }
 
         public EpochMetricsSummary FinalizeEpoch(float configuredEpochDurationSec)
@@ -461,6 +556,7 @@ namespace VRHeartbeatStudy
             SafeCloseWriter(ref _subjectiveWriter);
             SafeCloseWriter(ref _rrWriter);
             SafeCloseWriter(ref _eventsWriter);
+            SafeCloseWriter(ref _pointerTaskWriter);
             IsSessionOpen = false;
             _curEpochIndex = -1;
         }

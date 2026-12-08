@@ -924,6 +924,7 @@ namespace VRHeartbeatStudy
             _startInfoText.text =
                 $"{modeDesc}\n\n" +
                 "• Während Baseline und Feedback befinden Sie sich in der ruhigen Waldlichtung.\n" +
+                "• Nebenaufgabe: Zeigen Sie mit dem Controller-Pointer ca. 3 s auf erscheinende Lichtpunkte.\n" +
                 "• Nach jedem Block öffnet sich diese Vollbild-Umfrage automatisch separat.\n" +
                 "• Sicherer Ausstieg jederzeit: [ Abbrechen ], Esc (Desktop) oder Menü/B-Taste (VR).";
 
@@ -957,8 +958,9 @@ namespace VRHeartbeatStudy
             _subHeaderText.text = $"Modalität in diesem Block: {modalityLabel}";
             _betweenBodyText.text =
                 "Ablauf dieses Blocks:\n\n" +
-                $"1. Baseline ({baselineSec:F0} s):  Ruhig in die Waldlichtung blicken (kein Feedback)\n\n" +
-                $"2. Feedback ({feedbackSec:F0} s):  Auf das Herzschlag-Feedback achten (Frequenz verblindet)\n\n" +
+                $"1. Baseline ({baselineSec:F0} s):  Ruhig in die Waldlichtung blicken (kein Feedback)\n" +
+                $"2. Feedback ({feedbackSec:F0} s):  Auf das Herzschlag-Feedback achten (Frequenz verblindet)\n" +
+                "    • Nebenaufgabe: Mit dem Controller-Pointer 3 s auf erscheinende Lichtpunkte zeigen\n" +
                 $"3. Zwischenumfrage ({washoutSec:F0} s):  Kurze Einschätzung zu Puls, Stimmung & Wohlbefinden\n\n" +
                 "Hinweis: Sobald Sie starten, wird die Waldlichtung eingeblendet.";
 

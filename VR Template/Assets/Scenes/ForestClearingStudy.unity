@@ -6512,6 +6512,7 @@ MonoBehaviour:
   heartbeatAudioSource: {fileID: 372175787}
   peripheralVignette: {fileID: 1612264830}
   audioEngine: {fileID: 372175786}
+  hapticEngine: {fileID: 0}
   visualHeartRoot: {fileID: 0}
   visualHeartRenderer: {fileID: 0}
   heartbeatClipResourcePath: Audio/Heartbeats/Heartbeat_1_Internal_Deep
@@ -6520,11 +6521,7 @@ MonoBehaviour:
   visualPulseMultiplier: 1.38
   visualBaseAlpha: 0.52
   visualPeakAlpha: 0.94
-  hapticLubAmplitude: 0.65
-  hapticLubDuration: 0.09
-  hapticDubDelay: 0.15
-  hapticDubAmplitude: 0.42
-  hapticDubDuration: 0.07
+  hapticGain: 1
   useSimulatedFallbackWhenNoUDP: 1
   simulatedBpm: 70
 --- !u!114 &372175786
@@ -6544,6 +6541,7 @@ MonoBehaviour:
   enableMicroHumanization: 1
   pitchJitterFraction: 0.012
   gainJitterFraction: 0.05
+  keepAudioOutputAlive: 1
 --- !u!82 &372175787
 AudioSource:
   m_ObjectHideFlags: 0
@@ -18985,6 +18983,8 @@ MonoBehaviour:
   boardHeightOffset: 0
   boardTiltDeg: 2
   boardRoot: {fileID: 0}
+  usePointerAimPose: 1
+  gripRayPitchOffsetDeg: 0
 --- !u!114 &912808806
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -30900,6 +30900,10 @@ MonoBehaviour:
   pulseInwardReach: 0.09
   organicNoiseAmount: 0.14
   aspectCompensation: 0.86
+  applyVrLensCompensation: 1
+  vrRadiusScale: 0.74
+  vrDarkeningGain: 1.6
+  vrDesaturationGain: 1.4
 --- !u!1001 &1616165377
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -31796,6 +31800,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1664822144}
   - component: {fileID: 1664822145}
+  - component: {fileID: 1664822146}
   m_Layer: 0
   m_Name: FutureTask_GazeZone
   m_TagString: Untagged
@@ -31836,6 +31841,56 @@ MonoBehaviour:
   minElevationDeg: -6
   maxElevationDeg: 16
   questionnaireSize: {x: 1.4, y: 0.85}
+--- !u!114 &1664822146
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1664822143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 58e738adfa0b54d02937089b515dc552, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VRHeartbeatStudy.ControllerPointerTargetTask
+  enableTask: 1
+  activeDuringBaseline: 1
+  activeDuringFeedback: 1
+  dwellDurationSec: 3
+  aimLossGraceSec: 0.14
+  dwellDecayPerSec: 1.25
+  respawnDelaySec: 0.65
+  arcRadius: 6
+  horizontalHalfAngleDeg: 28
+  minElevationDeg: -4
+  maxElevationDeg: 14
+  minAngularSeparationDeg: 16
+  alignArcToHeadOnTrialStart: 1
+  recenterIfTurnedAwayDeg: 72
+  targetVisualRadius: 0.14
+  targetHitRadius: 0.25
+  idleCoreColor: {r: 0.96, g: 0.9, b: 0.7, a: 0.95}
+  aimedCoreColor: {r: 0.28, g: 0.92, b: 0.82, a: 1}
+  completeFlashColor: {r: 0.75, g: 1, b: 0.92, a: 1}
+  backingRingColor: {r: 0.06, g: 0.1, b: 0.14, a: 0.62}
+  progressRingColor: {r: 0.24, g: 0.95, b: 0.84, a: 0.95}
+  progressTrackColor: {r: 0.92, g: 0.96, b: 1, a: 0.28}
+  targetShader: {fileID: 10753, guid: 0000000000000000f000000000000000, type: 0}
+  handPreference: 0
+  usePointerAimPose: 1
+  gripRayPitchOffsetDeg: 14
+  maxRayDistance: 8.5
+  showDesktopPreviewLaser: 1
+  laserIdleColor: {r: 0.65, g: 0.84, b: 0.98, a: 0.55}
+  laserAimedColor: {r: 0.28, g: 0.96, b: 0.82, a: 0.92}
+  headCamera: {fileID: 1709255753}
+  leftHandAnchor: {fileID: 1804058663}
+  rightHandAnchor: {fileID: 288220371}
+  questionnaireDisplay: {fileID: 912808805}
+  dataLogger: {fileID: 1488160388}
+  zoneGizmo: {fileID: 1664822145}
+  useDeterministicSeed: 0
+  deterministicSeed: 42071
 --- !u!1001 &1670842796
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -43172,6 +43227,7 @@ MonoBehaviour:
   environmentRig: {fileID: 751896758}
   dataLogger: {fileID: 1488160388}
   questionnaireDisplay: {fileID: 912808805}
+  pointerTargetTask: {fileID: 1664822146}
   runMode: 0
   participantId: P01
   latinSquareRow: 0
@@ -43186,6 +43242,7 @@ MonoBehaviour:
   requireWashoutCompleteInFullStudy: 0
   showDesktopTestStatusBar: 1
   showExperimenterConsole: 0
+  quickExitInTestRuns: 1
 --- !u!1001 &2060546292
 PrefabInstance:
   m_ObjectHideFlags: 0
