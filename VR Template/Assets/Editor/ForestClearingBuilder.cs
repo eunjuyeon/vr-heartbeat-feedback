@@ -362,7 +362,7 @@ namespace VRHeartbeatStudy.Editor
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1.0f, 0.95f, 0.87f);
-            sun.intensity = 1.12f;
+            sun.intensity = 1.25f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.62f;
             sun.shadowBias = 0.04f;
@@ -372,9 +372,9 @@ namespace VRHeartbeatStudy.Editor
             RenderSettings.skybox = skyboxMat;
             RenderSettings.sun = sun;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.48f, 0.66f, 0.86f);
-            RenderSettings.ambientEquatorColor = new Color(0.39f, 0.50f, 0.33f);
-            RenderSettings.ambientGroundColor = new Color(0.18f, 0.22f, 0.14f);
+            RenderSettings.ambientSkyColor = new Color(0.54f, 0.72f, 0.92f);
+            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.56f, 0.38f);
+            RenderSettings.ambientGroundColor = new Color(0.21f, 0.25f, 0.16f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.76f, 0.85f, 0.92f);

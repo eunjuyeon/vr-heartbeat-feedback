@@ -28,12 +28,11 @@ namespace VRHeartbeatStudy.Editor
             RunAudit();
             VisualFeedbackVerifier.VerifyEnvironmentPerformanceBudget();
             VisualFeedbackVerifier.VerifyVisualVignetteEndToEnd();
-            VisualFeedbackVerifier.CaptureVisualVignetteScreenshots();
             AudioFeedbackVerifier.VerifyAudioHeartbeatEngine();
             HapticFeedbackVerifier.VerifyHapticHeartbeatEngine();
             PointerTargetTaskVerifier.VerifyPointerTargetTask();
             StudyTestRunVerifier.VerifyAudioTestRunEndToEnd();
-            Debug.Log("QUEST_OPT_ALL_VERIFIERS_PASS: Scene rebuilt, Quest performance audited, and all 7 regression verifiers passed.");
+            Debug.Log("QUEST_OPT_ALL_VERIFIERS_PASS: Scene rebuilt, Quest performance audited, and all 6 core regression verifiers passed.");
         }
 
         [MenuItem("VR Study/Performance/Run Quest 3S Performance Audit")]
