@@ -1779,6 +1779,14 @@ namespace VRHeartbeatStudy
         {
             if (GUIUtility.keyboardControl != 0) return;
 
+            if (_activeScreen == BoardScreen.BetweenBlocksReady)
+            {
+                // Desktop / Unity Editor live preview of the 2-second controller-hold Start mechanism
+                bool holdKey = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter);
+                StepStartHold(holdKey, Time.unscaledDeltaTime);
+                return;
+            }
+
             int vDir = 0;
             if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) vDir = -1;
             else if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)) vDir = 1;
