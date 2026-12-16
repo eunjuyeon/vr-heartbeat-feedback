@@ -188,6 +188,7 @@ namespace VRHeartbeatStudy
                 if (GUILayout.Button("Visual")) feedbackController.SetCondition(FeedbackModality.Visual, feedbackController.activeSpeed);
                 if (GUILayout.Button("Audio")) feedbackController.SetCondition(FeedbackModality.Audio, feedbackController.activeSpeed);
                 if (GUILayout.Button("Haptic")) feedbackController.SetCondition(FeedbackModality.Haptic, feedbackController.activeSpeed);
+                if (GUILayout.Button("Combined")) feedbackController.SetCondition(FeedbackModality.Combined, feedbackController.activeSpeed);
                 GUILayout.EndHorizontal();
 
                 GUILayout.Space(4);

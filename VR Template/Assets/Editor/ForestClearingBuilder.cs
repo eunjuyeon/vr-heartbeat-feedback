@@ -2827,7 +2827,7 @@ namespace VRHeartbeatStudy.Editor
             sessionManager.dataLogger = dataLogger;
             sessionManager.questionnaireDisplay = questionnaireDisplay;
             sessionManager.pointerTargetTask = pointerTargetTask;
-            sessionManager.runMode = StudyRunMode.AudioTestRun_Quick;
+            sessionManager.runMode = StudyRunMode.FullStudy_4x2;
             sessionManager.participantId = "P01";
             sessionManager.autoAssignRowFromParticipantId = true;
             sessionManager.autoEnableSimFallbackInTestRun = true;

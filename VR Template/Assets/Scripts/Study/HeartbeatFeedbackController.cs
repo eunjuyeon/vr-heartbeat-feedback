@@ -8,7 +8,8 @@ namespace VRHeartbeatStudy
         None_Baseline = 0,
         Visual = 1,
         Audio = 2,
-        Haptic = 3
+        Haptic = 3,
+        Combined = 4
     }
 
     public enum FeedbackSpeed
@@ -18,7 +19,7 @@ namespace VRHeartbeatStudy
     }
 
     /// <summary>
-    /// Modular biofeedback router for the 3 (Visual/Audio/Haptic) x 2 (Real 0% / Faster +20%)
+    /// Modular biofeedback router for the 4 (Visual/Audio/Haptic/Combined) x 2 (Real 0% / Faster +20%)
     /// within-subjects VR study design. Subscribes to PolarUDPReceiver.OnHeartbeatTriggered.
     /// </summary>
     public class HeartbeatFeedbackController : MonoBehaviour
@@ -208,9 +209,13 @@ namespace VRHeartbeatStudy
                     : HeartRateManipulationMode.Real;
             }
 
+            bool visualActive = activeModality == FeedbackModality.Visual || activeModality == FeedbackModality.Combined;
+            bool audioActive = activeModality == FeedbackModality.Audio || activeModality == FeedbackModality.Combined;
+            bool hapticActive = activeModality == FeedbackModality.Haptic || activeModality == FeedbackModality.Combined;
+
             if (peripheralVignette != null)
             {
-                peripheralVignette.SetActive(activeModality == FeedbackModality.Visual);
+                peripheralVignette.SetActive(visualActive);
                 if (visualHeartRoot != null)
                 {
                     visualHeartRoot.gameObject.SetActive(false);
@@ -218,13 +223,13 @@ namespace VRHeartbeatStudy
             }
             else if (visualHeartRoot != null)
             {
-                visualHeartRoot.gameObject.SetActive(activeModality == FeedbackModality.Visual);
+                visualHeartRoot.gameObject.SetActive(visualActive);
             }
-            if (activeModality != FeedbackModality.Audio)
+            if (!audioActive)
             {
                 audioEngine?.StopAllScheduledVoices();
             }
-            if (activeModality != FeedbackModality.Haptic)
+            if (!hapticActive)
             {
                 hapticEngine?.StopAllHaptics();
             }
@@ -270,7 +275,8 @@ namespace VRHeartbeatStudy
                 _simTimer = 0f;
             }
 
-            if (activeModality == FeedbackModality.Visual && peripheralVignette == null && visualHeartRoot != null)
+            bool visualFallbackActive = activeModality == FeedbackModality.Visual || activeModality == FeedbackModality.Combined;
+            if (visualFallbackActive && peripheralVignette == null && visualHeartRoot != null)
             {
                 _beatElapsed += Time.unscaledDeltaTime;
                 float pulse = EvaluateLubDubEnvelope(_beatElapsed);
@@ -294,36 +300,57 @@ namespace VRHeartbeatStudy
             switch (activeModality)
             {
                 case FeedbackModality.Visual:
-                    if (peripheralVignette != null)
-                    {
-                        peripheralVignette.TriggerBeat(manipulatedBpm);
-                    }
-                    else
-                    {
-                        _beatElapsed = 0f;
-                        ApplyVisualPulse(1f);
-                    }
+                    TriggerVisualBeat(manipulatedBpm);
                     break;
 
                 case FeedbackModality.Audio:
-                    if (audioEngine != null)
-                    {
-                        audioEngine.TriggerHeartbeat(manipulatedBpm, audioVolume);
-                    }
-                    else if (heartbeatAudioSource != null && _heartbeatClip != null)
-                    {
-                        heartbeatAudioSource.PlayOneShot(_heartbeatClip, audioVolume);
-                    }
+                    TriggerAudioBeat(manipulatedBpm);
                     break;
 
                 case FeedbackModality.Haptic:
-                    EnsureHapticEngine().TriggerHeartbeat(manipulatedBpm, hapticGain);
+                    TriggerHapticBeat(manipulatedBpm);
+                    break;
+
+                case FeedbackModality.Combined:
+                    TriggerVisualBeat(manipulatedBpm);
+                    TriggerAudioBeat(manipulatedBpm);
+                    TriggerHapticBeat(manipulatedBpm);
                     break;
 
                 case FeedbackModality.None_Baseline:
                 default:
                     break;
             }
+        }
+
+        private void TriggerVisualBeat(float manipulatedBpm)
+        {
+            if (peripheralVignette != null)
+            {
+                peripheralVignette.TriggerBeat(manipulatedBpm);
+            }
+            else
+            {
+                _beatElapsed = 0f;
+                ApplyVisualPulse(1f);
+            }
+        }
+
+        private void TriggerAudioBeat(float manipulatedBpm)
+        {
+            if (audioEngine != null)
+            {
+                audioEngine.TriggerHeartbeat(manipulatedBpm, audioVolume);
+            }
+            else if (heartbeatAudioSource != null && _heartbeatClip != null)
+            {
+                heartbeatAudioSource.PlayOneShot(_heartbeatClip, audioVolume);
+            }
+        }
+
+        private void TriggerHapticBeat(float manipulatedBpm)
+        {
+            EnsureHapticEngine().TriggerHeartbeat(manipulatedBpm, hapticGain);
         }
 
         private static float EvaluateLubDubEnvelope(float t)

@@ -11,17 +11,18 @@
 
 ---
 
-## 2. Experimental Design ($3 \times 2$ Within-Subjects Factorial Design + Time Factor)
+## 2. Experimental Design ($4 \times 2$ Within-Subjects Factorial Design + Time Factor)
 
-> **Decided Concept:** Modality (3) $\times$ Heart Rate Frequency Manipulation (2) $\times$ Time Epoch ($6 \times 30\text{ s}$ vs. $30\text{ s}$ Baseline).
+> **Decided Concept:** Modality (4) $\times$ Heart Rate Frequency Manipulation (2) $\times$ Time Epoch ($6 \times 30\text{ s}$ vs. $30\text{ s}$ Baseline).
 > **Discarded Alternatives:**
 > - Simulated running / locomotion in VR (rejected due to cybersickness / vestibular confounds).
-> - "Slower (-20%)" condition and "Multimodal (All)" condition removed after professor meeting to focus statistical power and keep session duration compact (**6 conditions total**).
+> - "Slower (-20%)" condition removed to focus statistical power (**8 conditions total**).
 
-### Factor A: Feedback Modality (3 levels)
+### Factor A: Feedback Modality (4 levels)
 1. **Visual Feedback:** Game-style peripheral vascular pulse vignette (`PeripheralHeartbeatVignette.cs` + `VRStudy_PeripheralHeartbeatVignette.shader`), keeping the central FOV (`FutureTask_GazeZone`) 100% unobstructed.
 2. **Audio Feedback:** Naturalistic low-frequency heartbeat sound (lub-dub stereo cue).
 3. **Haptic Feedback:** Physiological S1/S2 vibrotactile heartbeat on both Meta Quest Touch Plus LRA controllers (`HeartbeatHapticEngine.cs`, same Weissler S1→S2 timing as the audio engine).
+4. **Combined Feedback:** Synchronized Visual + Audio + Haptic heartbeat triggered on the exact same beat (`FeedbackModality.Combined`).
 
 ### Factor B: Heart Rate Frequency Manipulation (2 levels)
 1. **Normal / Real (0%):** Phase-locked, zero-drift real-time feedback triggered directly by actual ECG R-peaks.
@@ -38,7 +39,7 @@
   - $T_5$: $120\text{--}150\text{ s}$
   - $T_6$: $150\text{--}180\text{ s}$
 
-- **Total Conditions:** **6 conditions** ($3 \times 2$), counterbalanced via a $6 \times 6$ Williams Latin Square.
+- **Total Conditions:** **8 conditions** ($4 \times 2$), counterbalanced via an $8 \times 8$ Williams Latin Square ($N = 16$ participants = 2 complete balanced cycles).
 
 ---
 
@@ -51,13 +52,14 @@
 ---
 
 ## 4. Decisions & Status Tracker
-- [x] **Design Type:** Within-Subjects $3 \times 2$ factorial design (6 conditions), counterbalanced via $6 \times 6$ Williams Latin Square ($N = 18\text{ or } 24$).
+- [x] **Design Type:** Within-Subjects $4 \times 2$ factorial design (8 conditions: Visual, Audio, Haptic, Combined × Normal 0% / Faster +20%), counterbalanced via $8 \times 8$ Williams Latin Square ($N = 16$, selectable as `P01`–`P16` directly in the Quest 3S Experimenter Setup Menu).
 - [x] **Manipulation Magnitude:** Normal ($0\%$, phase-locked to QRS R-peaks) vs. Faster ($+20\%$ offset).
 - [x] **Trial & Washout Timing:** Trial-Specific Baseline Design per condition:
   1. **Baseline:** 30 s pre-stimulus baseline (validated via Munoz et al., 2015).
   2. **Stimulus Exposure ("Manipuliertes Feedback"):** 180 s (3 min), analyzed in $6 \times 30\text{ s}$ epochs ($T_1\text{--}T_6$) relative to the 30 s baseline ($T_0$).
-  3. **Questionnaire & Break / Washout:** ~60 s in-VR survey & rest before next condition.
-  - **Total VR Session Duration:** $6 \times 4.5\text{ min} \approx 27\text{ min}$.
+  3. **Questionnaire & Break / Washout:** ~60 s in-VR survey & rest before next condition (bilingual **Deutsch / English** selectable by the experimenter at startup, logged in `session_metadata.json`).
+  - **Total VR Session Duration:** $8 \times 4.5\text{ min} \approx 36\text{ min}$.
+- [x] **Experimenter→Participant Handoff & Quest 3S Deployment:** App launches on the isolated **Experimenter Setup Screen** (Participant `1–16`, Language `Deutsch / English`, Mode default `FullStudy_4x2`, live Polar H10 status + Quest local IP:5005). Clicking *"Umgebung laden (An Teilnehmer)"* reveals the Forest Clearing with a clean, blinded **Participant Ready** board in DE/EN where the participant starts when ready. Quest 3S APK build via `VR Study/Build Quest 3S Android APK` (`StudyBuildTools.cs`) and cross-platform data pull via `analysis/pull_quest_study_data.py`. `polar_udp_bridge.py` (`bleak`) is cross-platform (macOS, Windows 10/11, Linux).
 - [x] **Dependent Variables (DVs):**
   - Physiological (per 30 s bin): $\Delta\text{HR}$ (mean BPM shift vs. 30 s baseline), $\Delta\text{RMSSD}$ (primary ultra-short HRV metric per Munoz et al., 2015), $\Delta\text{SDNN}$ (window-matched 30 s comparison).
   - Subjective (post-condition): 2AFC discrimination ("Did it match your heartbeat?"), Perceived HR visual slider (30–140 BPM), SAM (Valence & Arousal), short SSQ/FMS.

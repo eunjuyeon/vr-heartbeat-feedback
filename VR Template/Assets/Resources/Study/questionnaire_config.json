@@ -1,0 +1,86 @@
+{
+  "subHeader": "Bitte bewerten Sie den Durchgang:",
+  "submitButtonLabel": "Antworten speichern & weiter",
+  "submitLastTrialButtonLabel": "Speichern & Testlauf abschließen",
+  "abortButtonLabel": "Abbrechen (Exit)",
+  "prevPageButtonLabel": "← Zurück",
+  "nextPageButtonLabel": "Weiter →",
+  "itemsPerPage": 5,
+  "questions": [
+    {
+      "id": "matched_real_heartbeat",
+      "type": "binary",
+      "prompt": "Passte das Feedback zu Ihrem eigenen Herzschlag?",
+      "consoleLabel": "Matched Heartbeat?",
+      "yesLabel": "JA — Echt",
+      "noLabel": "NEIN — Verändert",
+      "defaultBool": true,
+      "role": "discrimination_2afc"
+    },
+    {
+      "id": "perceived_hr_bpm",
+      "type": "slider",
+      "prompt": "Geschätzter eigener Puls (30–140 BPM)",
+      "consoleLabel": "Perceived HR",
+      "unit": "BPM",
+      "min": 30,
+      "max": 140,
+      "step": 1,
+      "buttonStep": 5,
+      "keyboardStep": 2,
+      "defaultValue": 70,
+      "minusLabel": "-5",
+      "plusLabel": "+5",
+      "ticks": [
+        "30",
+        "60",
+        "90",
+        "115",
+        "140 BPM"
+      ],
+      "role": "perceived_hr"
+    },
+    {
+      "id": "sam_valence",
+      "type": "likert",
+      "prompt": "Stimmung / Valenz (1 unangenehm – 9 angenehm)",
+      "consoleLabel": "SAM Valence",
+      "min": 1,
+      "max": 9,
+      "defaultValue": 5
+    },
+    {
+      "id": "sam_arousal",
+      "type": "likert",
+      "prompt": "Aufregung / Arousal (1 ruhig – 9 sehr aufgeregt)",
+      "consoleLabel": "SAM Arousal",
+      "min": 1,
+      "max": 9,
+      "defaultValue": 4
+    },
+    {
+      "id": "fms_sickness",
+      "type": "slider",
+      "prompt": "Unwohlsein / Übelkeit (FMS)",
+      "consoleLabel": "FMS Sickness",
+      "unit": "/ 20",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "buttonStep": 1,
+      "keyboardStep": 1,
+      "defaultValue": 0,
+      "minusLabel": "-",
+      "plusLabel": "+",
+      "ticks": [
+        "0 kein",
+        "5 leicht",
+        "10 mäßig",
+        "15 stark",
+        "20 extrem"
+      ],
+      "role": "fms_safety",
+      "safetyWarningThreshold": 12
+    }
+  ]
+}

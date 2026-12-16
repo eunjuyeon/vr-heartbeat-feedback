@@ -43228,7 +43228,7 @@ MonoBehaviour:
   dataLogger: {fileID: 1488160388}
   questionnaireDisplay: {fileID: 912808805}
   pointerTargetTask: {fileID: 1664822146}
-  runMode: 0
+  runMode: 2
   participantId: P01
   latinSquareRow: 0
   autoAssignRowFromParticipantId: 1

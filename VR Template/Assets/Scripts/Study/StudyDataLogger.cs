@@ -47,17 +47,221 @@ namespace VRHeartbeatStudy
             public int fmsSickness;
             public string notes;
 
+            /// <summary>
+            /// Dynamic answers keyed by QuestionDefinition.id from questionnaire_config.json.
+            /// Kept automatically in sync with the legacy fields above for full backward compatibility.
+            /// </summary>
+            public Dictionary<string, string> answers;
+
             public static SubjectiveTrialResponse CreateDefault()
             {
-                return new SubjectiveTrialResponse
+                return CreateDefault(QuestionnaireConfigLoader.ActiveConfig);
+            }
+
+            public static SubjectiveTrialResponse CreateDefault(QuestionnaireConfig config)
+            {
+                QuestionnaireConfig cfg = config ?? QuestionnaireConfig.CreateDefault();
+                SubjectiveTrialResponse r = new SubjectiveTrialResponse
                 {
                     matchedRealHeartbeat = true,
                     perceivedHrBpm = 70,
                     samValence = 5,
                     samArousal = 4,
                     fmsSickness = 0,
-                    notes = string.Empty
+                    notes = string.Empty,
+                    answers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 };
+
+                if (cfg.questions != null)
+                {
+                    for (int i = 0; i < cfg.questions.Count; i++)
+                    {
+                        QuestionDefinition q = cfg.questions[i];
+                        if (q == null || string.IsNullOrEmpty(q.id)) continue;
+                        string raw = q.GetDefaultRawValue();
+                        r.answers[q.id] = raw;
+                        r.SyncToLegacyField(q, raw);
+                    }
+                }
+                return r;
+            }
+
+            public SubjectiveTrialResponse Clone()
+            {
+                SubjectiveTrialResponse copy = this;
+                if (answers != null)
+                {
+                    copy.answers = new Dictionary<string, string>(answers, StringComparer.OrdinalIgnoreCase);
+                }
+                return copy;
+            }
+
+            public void EnsureInitialized(QuestionnaireConfig config)
+            {
+                QuestionnaireConfig cfg = config ?? QuestionnaireConfigLoader.ActiveConfig;
+                bool fromLegacyOnly = answers == null;
+                if (fromLegacyOnly)
+                {
+                    answers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                }
+
+                if (cfg == null || cfg.questions == null) return;
+
+                for (int i = 0; i < cfg.questions.Count; i++)
+                {
+                    QuestionDefinition q = cfg.questions[i];
+                    if (q == null || string.IsNullOrEmpty(q.id)) continue;
+
+                    if (fromLegacyOnly && TryReadLegacyField(q, out string legacyVal))
+                    {
+                        answers[q.id] = legacyVal;
+                    }
+                    else if (!answers.ContainsKey(q.id))
+                    {
+                        string def = q.GetDefaultRawValue();
+                        answers[q.id] = def;
+                        SyncToLegacyField(q, def);
+                    }
+                    else
+                    {
+                        SyncToLegacyField(q, answers[q.id]);
+                    }
+                }
+            }
+
+            public string GetRawValue(QuestionDefinition q)
+            {
+                if (q == null) return string.Empty;
+                if (answers != null && answers.TryGetValue(q.id, out string raw))
+                {
+                    return raw;
+                }
+                if (answers == null && TryReadLegacyField(q, out string legacyVal))
+                {
+                    return legacyVal;
+                }
+                return q.GetDefaultRawValue();
+            }
+
+            public bool GetBool(QuestionDefinition q)
+            {
+                if (q == null) return false;
+                return q.ParseBoolOrDefault(GetRawValue(q));
+            }
+
+            public int GetInt(QuestionDefinition q)
+            {
+                if (q == null) return 0;
+                return q.ParseIntOrDefault(GetRawValue(q));
+            }
+
+            public string GetString(QuestionDefinition q)
+            {
+                if (q == null) return string.Empty;
+                return GetRawValue(q);
+            }
+
+            public void SetBool(QuestionDefinition q, bool value)
+            {
+                if (q == null || string.IsNullOrEmpty(q.id)) return;
+                EnsureAnswerMap();
+                string raw = value ? "true" : "false";
+                answers[q.id] = raw;
+                SyncToLegacyField(q, raw);
+            }
+
+            public void SetInt(QuestionDefinition q, int value)
+            {
+                if (q == null || string.IsNullOrEmpty(q.id)) return;
+                EnsureAnswerMap();
+                int clamped = Mathf.Clamp(value, q.min, q.max);
+                string raw = clamped.ToString(CultureInfo.InvariantCulture);
+                answers[q.id] = raw;
+                SyncToLegacyField(q, raw);
+            }
+
+            public void SetString(QuestionDefinition q, string value)
+            {
+                if (q == null || string.IsNullOrEmpty(q.id)) return;
+                EnsureAnswerMap();
+                string raw = value ?? string.Empty;
+                answers[q.id] = raw;
+                SyncToLegacyField(q, raw);
+            }
+
+            private void EnsureAnswerMap()
+            {
+                if (answers == null)
+                {
+                    answers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                }
+            }
+
+            private bool TryReadLegacyField(QuestionDefinition q, out string raw)
+            {
+                raw = null;
+                if (q == null) return false;
+                string id = (q.id ?? string.Empty).Trim().ToLowerInvariant();
+                string role = q.NormalizedRole;
+
+                if (role == "discrimination_2afc" || id == "matched_real_heartbeat")
+                {
+                    raw = matchedRealHeartbeat ? "true" : "false";
+                    return true;
+                }
+                if (role == "perceived_hr" || id == "perceived_hr_bpm")
+                {
+                    int v = perceivedHrBpm > 0 ? Mathf.Clamp(perceivedHrBpm, q.min, q.max) : q.defaultValue;
+                    raw = v.ToString(CultureInfo.InvariantCulture);
+                    return true;
+                }
+                if (id == "sam_valence")
+                {
+                    int v = samValence > 0 ? Mathf.Clamp(samValence, q.min, q.max) : q.defaultValue;
+                    raw = v.ToString(CultureInfo.InvariantCulture);
+                    return true;
+                }
+                if (id == "sam_arousal")
+                {
+                    int v = samArousal > 0 ? Mathf.Clamp(samArousal, q.min, q.max) : q.defaultValue;
+                    raw = v.ToString(CultureInfo.InvariantCulture);
+                    return true;
+                }
+                if (role == "fms_safety" || id == "fms_sickness")
+                {
+                    int v = Mathf.Clamp(fmsSickness, q.min, q.max);
+                    raw = v.ToString(CultureInfo.InvariantCulture);
+                    return true;
+                }
+                return false;
+            }
+
+            private void SyncToLegacyField(QuestionDefinition q, string raw)
+            {
+                if (q == null) return;
+                string id = (q.id ?? string.Empty).Trim().ToLowerInvariant();
+                string role = q.NormalizedRole;
+
+                if (role == "discrimination_2afc" || id == "matched_real_heartbeat")
+                {
+                    matchedRealHeartbeat = q.ParseBoolOrDefault(raw);
+                }
+                else if (role == "perceived_hr" || id == "perceived_hr_bpm")
+                {
+                    perceivedHrBpm = q.ParseIntOrDefault(raw);
+                }
+                else if (id == "sam_valence")
+                {
+                    samValence = q.ParseIntOrDefault(raw);
+                }
+                else if (id == "sam_arousal")
+                {
+                    samArousal = q.ParseIntOrDefault(raw);
+                }
+                else if (role == "fms_safety" || id == "fms_sickness")
+                {
+                    fmsSickness = q.ParseIntOrDefault(raw);
+                }
             }
         }
 
@@ -66,6 +270,7 @@ namespace VRHeartbeatStudy
         {
             public string participant_id;
             public int latin_square_row;
+            public string language;
             public string run_mode;
             public int planned_trials;
             public string condition_order;
@@ -81,6 +286,8 @@ namespace VRHeartbeatStudy
             public int completed_trials;
             public string unity_version;
             public string platform;
+            public string questionnaire_source;
+            public int questionnaire_question_count;
             public string session_notes;
         }
 
@@ -111,6 +318,7 @@ namespace VRHeartbeatStudy
         private StreamWriter _eventsWriter;
         private StreamWriter _pointerTaskWriter;
         private SessionMetadata _metadata;
+        private QuestionnaireConfig _activeQuestionnaireConfig;
 
         // Current epoch accumulation state (strictly window-bounded, never leaks across epochs)
         private int _curTrialIndex;
@@ -205,11 +413,14 @@ namespace VRHeartbeatStudy
             float epochSec,
             float washoutSec,
             string sessionNotes,
-            string runModeName = "FullStudy_3x2",
-            int plannedTrials = 6,
-            string customConditionOrder = null)
+            string runModeName = "FullStudy_4x2",
+            int plannedTrials = WilliamsLatinSquare.ConditionCount,
+            string customConditionOrder = null,
+            QuestionnaireConfig questionnaireConfig = null,
+            string languageCode = "de")
         {
             CloseSession("interrupted_by_new_session", "new_session_started");
+            _activeQuestionnaireConfig = questionnaireConfig ?? QuestionnaireConfigLoader.ActiveConfig;
 
             string safeId = SanitizeFileSegment(string.IsNullOrWhiteSpace(participantId) ? "P01" : participantId.Trim());
             string stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
@@ -243,7 +454,8 @@ namespace VRHeartbeatStudy
             {
                 participant_id = safeId,
                 latin_square_row = latinSquareRow,
-                run_mode = string.IsNullOrWhiteSpace(runModeName) ? "FullStudy_3x2" : runModeName,
+                language = string.IsNullOrWhiteSpace(languageCode) ? "de" : languageCode.Trim().ToLowerInvariant(),
+                run_mode = string.IsNullOrWhiteSpace(runModeName) ? "FullStudy_4x2" : runModeName,
                 planned_trials = Mathf.Max(1, plannedTrials),
                 condition_order = orderSummary,
                 started_utc_iso = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
@@ -258,6 +470,8 @@ namespace VRHeartbeatStudy
                 completed_trials = 0,
                 unity_version = Application.unityVersion,
                 platform = Application.platform.ToString(),
+                questionnaire_source = _activeQuestionnaireConfig != null ? _activeQuestionnaireConfig.SourceDescription : "default",
+                questionnaire_question_count = (_activeQuestionnaireConfig != null && _activeQuestionnaireConfig.questions != null) ? _activeQuestionnaireConfig.questions.Count : 0,
                 session_notes = sessionNotes ?? string.Empty
             };
 
@@ -269,7 +483,7 @@ namespace VRHeartbeatStudy
                 );
                 _subjectiveWriter = OpenCsvWriter(
                     Path.Combine(folder, "subjective_responses.csv"),
-                    "participant_id,latin_square_row,trial_index,condition_code,modality,speed_condition,matched_real_heartbeat,discrimination_correct,perceived_hr_bpm,actual_trial_mean_hr_bpm,presented_trial_mean_hr_bpm,perceived_minus_actual_bpm,sam_valence,sam_arousal,fms_sickness,washout_duration_s,submitted_iso,notes"
+                    BuildSubjectiveCsvHeader(_activeQuestionnaireConfig)
                 );
                 _rrWriter = OpenCsvWriter(
                     Path.Combine(folder, "rr_intervals_raw.csv"),
@@ -490,6 +704,47 @@ namespace VRHeartbeatStudy
             return summary;
         }
 
+        public static string BuildSubjectiveCsvHeader(QuestionnaireConfig config)
+        {
+            QuestionnaireConfig cfg = config ?? QuestionnaireConfigLoader.ActiveConfig;
+            List<string> cols = new List<string>(20)
+            {
+                "participant_id",
+                "latin_square_row",
+                "trial_index",
+                "condition_code",
+                "modality",
+                "speed_condition"
+            };
+
+            if (cfg != null && cfg.questions != null)
+            {
+                for (int i = 0; i < cfg.questions.Count; i++)
+                {
+                    QuestionDefinition q = cfg.questions[i];
+                    if (q == null || string.IsNullOrEmpty(q.id)) continue;
+
+                    cols.Add(q.id);
+                    string role = q.NormalizedRole;
+                    if (role == "discrimination_2afc")
+                    {
+                        cols.Add("discrimination_correct");
+                    }
+                    else if (role == "perceived_hr")
+                    {
+                        cols.Add("actual_trial_mean_hr_bpm");
+                        cols.Add("presented_trial_mean_hr_bpm");
+                        cols.Add("perceived_minus_actual_bpm");
+                    }
+                }
+            }
+
+            cols.Add("washout_duration_s");
+            cols.Add("submitted_iso");
+            cols.Add("notes");
+            return string.Join(",", cols);
+        }
+
         public void RecordSubjectiveResponse(
             int trialIndex,
             StudyConditionSpec condition,
@@ -500,32 +755,65 @@ namespace VRHeartbeatStudy
         {
             if (!IsSessionOpen || _subjectiveWriter == null) return;
 
-            bool isRealCondition = condition.Speed == FeedbackSpeed.Real_Normal;
-            bool discriminationCorrect = isRealCondition == response.matchedRealHeartbeat;
-            float perceivedMinusActual = actualTrialMeanHrBpm > 0f
-                ? (response.perceivedHrBpm - actualTrialMeanHrBpm)
-                : 0f;
+            QuestionnaireConfig cfg = _activeQuestionnaireConfig ?? QuestionnaireConfigLoader.ActiveConfig;
+            response.EnsureInitialized(cfg);
 
-            _subjectiveWriter.WriteLine(string.Join(",",
+            bool isRealCondition = condition.Speed == FeedbackSpeed.Real_Normal;
+            List<string> cells = new List<string>(20)
+            {
                 Csv(_metadata.participant_id),
                 I(_metadata.latin_square_row),
                 I(trialIndex),
                 Csv(condition.ConditionCode),
                 Csv(condition.Modality.ToString()),
-                Csv(condition.Speed.ToString()),
-                B(response.matchedRealHeartbeat),
-                B(discriminationCorrect),
-                I(response.perceivedHrBpm),
-                F(actualTrialMeanHrBpm, 2),
-                F(presentedTrialMeanHrBpm, 2),
-                F(perceivedMinusActual, 2),
-                I(response.samValence),
-                I(response.samArousal),
-                I(response.fmsSickness),
-                F(washoutDurationSec, 1),
-                Csv(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)),
-                Csv(response.notes)
-            ));
+                Csv(condition.Speed.ToString())
+            };
+
+            if (cfg != null && cfg.questions != null)
+            {
+                for (int i = 0; i < cfg.questions.Count; i++)
+                {
+                    QuestionDefinition q = cfg.questions[i];
+                    if (q == null || string.IsNullOrEmpty(q.id)) continue;
+
+                    switch (q.ParsedType)
+                    {
+                        case QuestionInputType.Binary:
+                            cells.Add(B(response.GetBool(q)));
+                            break;
+                        case QuestionInputType.Choice:
+                            cells.Add(Csv(response.GetString(q)));
+                            break;
+                        default:
+                            cells.Add(I(response.GetInt(q)));
+                            break;
+                    }
+
+                    string role = q.NormalizedRole;
+                    if (role == "discrimination_2afc")
+                    {
+                        bool matched = response.GetBool(q);
+                        bool discriminationCorrect = isRealCondition == matched;
+                        cells.Add(B(discriminationCorrect));
+                    }
+                    else if (role == "perceived_hr")
+                    {
+                        int perceivedHr = response.GetInt(q);
+                        float perceivedMinusActual = actualTrialMeanHrBpm > 0f
+                            ? (perceivedHr - actualTrialMeanHrBpm)
+                            : 0f;
+                        cells.Add(F(actualTrialMeanHrBpm, 2));
+                        cells.Add(F(presentedTrialMeanHrBpm, 2));
+                        cells.Add(F(perceivedMinusActual, 2));
+                    }
+                }
+            }
+
+            cells.Add(F(washoutDurationSec, 1));
+            cells.Add(Csv(DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)));
+            cells.Add(Csv(response.notes));
+
+            _subjectiveWriter.WriteLine(string.Join(",", cells));
             _subjectiveWriter.Flush();
 
             _metadata.completed_trials = Mathf.Max(_metadata.completed_trials, trialIndex);

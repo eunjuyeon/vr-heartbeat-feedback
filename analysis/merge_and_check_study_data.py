@@ -16,8 +16,32 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-EXPECTED_CONDITIONS = {"Vis_Real", "Vis_Fast", "Aud_Real", "Aud_Fast", "Hap_Real", "Hap_Fast"}
+EXPECTED_CONDITIONS = {
+    "Vis_Real", "Vis_Fast",
+    "Aud_Real", "Aud_Fast",
+    "Hap_Real", "Hap_Fast",
+    "Cmb_Real", "Cmb_Fast",
+}
+EXPECTED_CONDITIONS_3X2 = {"Vis_Real", "Vis_Fast", "Aud_Real", "Aud_Fast", "Hap_Real", "Hap_Fast"}
 AUDIO_TEST_CONDITIONS = {"Aud_Real", "Aud_Fast"}
+VISUAL_TEST_CONDITIONS = {"Vis_Real", "Vis_Fast"}
+HAPTIC_TEST_CONDITIONS = {"Hap_Real", "Hap_Fast"}
+COMBINED_TEST_CONDITIONS = {"Cmb_Real", "Cmb_Fast"}
+
+
+def resolve_expected_conditions(run_mode: str):
+    mode = str(run_mode or "FullStudy_4x2")
+    if mode.startswith("AudioTestRun"):
+        return AUDIO_TEST_CONDITIONS
+    if mode.startswith("VisualTestRun"):
+        return VISUAL_TEST_CONDITIONS
+    if mode.startswith("HapticTestRun"):
+        return HAPTIC_TEST_CONDITIONS
+    if mode.startswith("CombinedTestRun"):
+        return COMBINED_TEST_CONDITIONS
+    if mode == "FullStudy_3x2":
+        return EXPECTED_CONDITIONS_3X2
+    return EXPECTED_CONDITIONS
 
 
 def parse_bool(val: str) -> bool:
@@ -66,9 +90,10 @@ def audit_and_merge(study_data_dir: Path, out_dir: Path) -> int:
 
         pid = meta.get("participant_id", sdir.name)
         ls_row = int(meta.get("latin_square_row", -1))
-        run_mode = meta.get("run_mode", "FullStudy_3x2")
+        run_mode = meta.get("run_mode", "FullStudy_4x2")
+        language = meta.get("language", "de")
         status = meta.get("status", "unknown")
-        expected_conds = AUDIO_TEST_CONDITIONS if str(run_mode).startswith("AudioTestRun") else EXPECTED_CONDITIONS
+        expected_conds = resolve_expected_conditions(run_mode)
         expected_count = int(meta.get("planned_trials", len(expected_conds)))
         latin_row_counts[ls_row] += 1
 
@@ -116,7 +141,7 @@ def audit_and_merge(study_data_dir: Path, out_dir: Path) -> int:
 
         missing_conds = sorted(expected_conds - seen_conds_ep)
         print(
-            f"- {sdir.name} | PID={pid} | Mode={run_mode} | Row={ls_row + 1} | Status={status} | "
+            f"- {sdir.name} | PID={pid} | Lang={language} | Mode={run_mode} | Row={ls_row + 1} | Status={status} | "
             f"Epochs={len(ep_rows)} (invalid={invalid_epochs}, sim={sim_epochs}) | "
             f"Subj={len(sj_rows)} | Conds={len(seen_conds_sj)}/{expected_count}"
         )
@@ -140,8 +165,8 @@ def audit_and_merge(study_data_dir: Path, out_dir: Path) -> int:
             w.writeheader()
             w.writerows(merged_subjective)
 
-    print("\n=== Williams Latin Square Distribution (Rows 1..6) ===")
-    print("  " + ", ".join(f"Row {r + 1}: {latin_row_counts[r]}" for r in range(6)))
+    print("\n=== Williams Latin Square Distribution (Rows 1..8) ===")
+    print("  " + ", ".join(f"Row {r + 1}: {latin_row_counts[r]}" for r in range(8)))
 
     if summary_bins:
         print("\n=== Condition x Epoch Summary (Mean dHR [BPM] / Mean dRMSSD [ms]) ===")

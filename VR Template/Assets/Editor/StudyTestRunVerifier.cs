@@ -33,7 +33,7 @@ namespace VRHeartbeatStudy.Editor
             Assert(logger != null, "StudyDataLogger missing in scene.");
             Assert(receiver != null, "PolarUDPReceiver missing in scene.");
 
-            Assert(session.runMode == StudyRunMode.AudioTestRun_Quick, $"Expected AudioTestRun_Quick, got {session.runMode}.");
+            Assert(session.runMode == StudyRunMode.FullStudy_4x2, $"Expected FullStudy_4x2, got {session.runMode}.");
             Assert(session.autoEnableSimFallbackInTestRun, "autoEnableSimFallbackInTestRun should be true.");
             Assert(session.fmsSafetyAbortThreshold == 12, $"Expected fmsSafetyAbortThreshold=12, got {session.fmsSafetyAbortThreshold}.");
             Assert(rig.questionnaireDisplay == board, "StudyEnvironmentRig.questionnaireDisplay is not wired.");
@@ -70,16 +70,61 @@ namespace VRHeartbeatStudy.Editor
                 Assert(Mathf.Abs(Mathf.DeltaAngle(rig.headCamera.transform.localEulerAngles.x, 15f)) < 0.5f,
                     $"Expected headCamera local pitch=15 deg, got {rig.headCamera.transform.localEulerAngles.x}.");
                 board.Hide();
-                board.ShowStartMenu(session.runMode, session.participantId, "Aud_Real -> Aud_Fast", "Test");
+                board.ShowStartMenu(session.runMode, 1, 16, session.participantId, 1, 8, session.studyLanguage, "Test", true, "127.0.0.1:5005");
                 Assert(board.transform.position.z < -1.5f,
                     $"Expected gaze-aligned board in front of 180°-rotated rig (z < -1.5), got z={board.transform.position.z:F2}.");
                 rig.RecenterView();
                 board.Hide();
-                board.ShowStartMenu(session.runMode, session.participantId, "Aud_Real -> Aud_Fast", "Test");
+                board.ShowStartMenu(session.runMode, 1, 16, session.participantId, 1, 8, session.studyLanguage, "Test", true, "127.0.0.1:5005");
+
+                // -----------------------------------------------------------------
+                // Verify 8x8 Williams Latin Square (4x2), 1-16 Participants, DE/EN & Combined
+                // -----------------------------------------------------------------
+                Assert(session.runMode == StudyRunMode.FullStudy_4x2, $"Expected default runMode FullStudy_4x2, got {session.runMode}.");
+                Assert(WilliamsLatinSquare.ConditionCount == 8, $"Expected 8 Williams conditions, got {WilliamsLatinSquare.ConditionCount}.");
+                int[,] pairCounts = new int[8, 8];
+                for (int r = 0; r < 8; r++)
+                {
+                    StudyConditionSpec[] seq = WilliamsLatinSquare.GetSequenceForRow(r);
+                    Assert(seq.Length == 8, $"Row {r} must have 8 conditions.");
+                    bool[] seenInRow = new bool[8];
+                    for (int c = 0; c < 8; c++)
+                    {
+                        int idx = seq[c].Index;
+                        Assert(!seenInRow[idx], $"Duplicate condition {idx} in Williams row {r}.");
+                        seenInRow[idx] = true;
+                        if (c > 0) pairCounts[seq[c - 1].Index, idx]++;
+                    }
+                }
+                for (int a = 0; a < 8; a++)
+                {
+                    for (int b = 0; b < 8; b++)
+                    {
+                        if (a == b) continue;
+                        Assert(pairCounts[a, b] == 1, $"Williams 8x8 carryover imbalance for pair ({a}->{b}): {pairCounts[a, b]}.");
+                    }
+                }
+
+                // Participant 1..16 stepper & DE/EN language switch
+                session.SetParticipantNumber(16);
+                Assert(session.participantId == "P16" && session.latinSquareRow == 7,
+                    $"Expected P16 -> row 7, got {session.participantId} / row {session.latinSquareRow}.");
+                session.StepParticipantNumber(1);
+                Assert(session.participantId == "P01" && session.latinSquareRow == 0,
+                    $"Expected wrap P16+1 -> P01 / row 0, got {session.participantId} / row {session.latinSquareRow}.");
+                session.SelectLanguage(StudyLanguage.English);
+                Assert(session.studyLanguage == StudyLanguage.English, "Expected English language active.");
+                session.SelectLanguage(StudyLanguage.German);
+
+                // Combined modality triggers cleanly
+                feedback.SetCondition(FeedbackModality.Combined, FeedbackSpeed.Faster_Plus20);
+                feedback.OnHeartbeat(84f);
+                feedback.SetCondition(FeedbackModality.None_Baseline, FeedbackSpeed.Real_Normal);
 
                 // -----------------------------------------------------------------
                 // Scenario A: Full 2-Block Audio Test Run (Aud_Real -> Aud_Fast)
                 // -----------------------------------------------------------------
+                session.SelectRunMode(StudyRunMode.AudioTestRun_Quick);
                 GameObject forestEnv = GameObject.Find("ForestEnvironment");
                 Assert(forestEnv != null || board.IsEnvironmentIsolated, "ForestEnvironment missing in scene.");
                 Assert(session.CurrentState == SessionState.Idle_Setup, "Expected Idle_Setup on Start.");
@@ -94,7 +139,7 @@ namespace VRHeartbeatStudy.Editor
                 Assert(session.CurrentState == SessionState.BetweenTrials_Ready, "Expected BetweenTrials_Ready after StartParticipantSession.");
                 Assert(session.PlannedTrialCount == 2, $"Expected 2 planned audio blocks, got {session.PlannedTrialCount}.");
                 Assert(board.ActiveScreen == InVRQuestionnaireDisplay.BoardScreen.BetweenBlocksReady, "Expected BetweenBlocksReady screen.");
-                Assert(board.IsEnvironmentIsolated, "Environment must remain isolated on BetweenBlocksReady.");
+                Assert(!board.IsEnvironmentIsolated, "Environment must be visible on initial Participant Welcome screen.");
 
                 // Block 1: Aud_Real
                 session.StartCurrentTrial();

@@ -1,0 +1,134 @@
+{
+  "_beschreibung": "Beispiel-Konfiguration für die In-VR-Zwischenumfrage. Alle Felder mit Unterstrich (_...) sind reine Erklärungen und werden von Unity beim Laden ignoriert — diese Datei ist gültiges JSON und kann 1:1 nach 'VR Template/Assets/Resources/Study/questionnaire_config.json' kopiert werden.",
+  "_wo_wird_geladen": [
+    "1. Optionaler Override ohne Rebuild (Quest 3S / Desktop): <persistentDataPath>/questionnaire_config.json",
+    "2. Optionaler Desktop-Override (macOS/Win/Linux Build): ~/Documents/VRHeartbeatStudy_Data/questionnaire_config.json",
+    "3. Standard-Datei im Projekt (Editor & eingebetteter Build): VR Template/Assets/Resources/Study/questionnaire_config.json"
+  ],
+  "_allgemeine_felder": {
+    "subHeader": "Untertitel oben auf dem Fragebogen-Board (optional)",
+    "submitButtonLabel": "Text des Speichern-Buttons bei Zwischenblöcken (optional)",
+    "submitLastTrialButtonLabel": "Text des Speichern-Buttons im letzten Block (optional)",
+    "abortButtonLabel": "Text des Abbrechen-Buttons (optional)",
+    "prevPageButtonLabel": "Text für Zurück-Button bei mehreren Seiten (optional)",
+    "nextPageButtonLabel": "Text für Weiter-Button bei mehreren Seiten (optional)",
+    "itemsPerPage": "Anzahl Fragen pro Seite (1 bis 6, Standard: 5). Bei mehr Fragen wird automatisch geblättert."
+  },
+  "_unterstuetzte_fragetypen": {
+    "binary": "Zwei Auswahl-Buttons (speichert true/false in CSV). Felder: yesLabel, noLabel, defaultBool.",
+    "slider": "Schieberegler mit -/+ Buttons und optionalen Ticks (speichert Ganzzahl). Felder: min, max, step, buttonStep, keyboardStep, defaultValue, unit, minusLabel, plusLabel, ticks.",
+    "likert": "Reihe aus Zahlen-Buttons von min bis max, max. 13 Buttons (speichert Ganzzahl). Felder: min, max, defaultValue, optional unit.",
+    "choice": "Freie Text-Buttons (speichert den gewählten Text in CSV). Felder: options (Array), defaultOption."
+  },
+  "_optionale_spezialrollen_role": {
+    "discrimination_2afc": "Berechnet zusätzlich die CSV-Spalte 'discrimination_correct' und zeigt das Urteil im Debriefing.",
+    "perceived_hr": "Berechnet zusätzlich 'actual_trial_mean_hr_bpm', 'presented_trial_mean_hr_bpm' und 'perceived_minus_actual_bpm'.",
+    "fms_safety": "Markiert die Zeile ab 'safetyWarningThreshold' orange und öffnet beim Absenden die Sicherheits-Abbruchabfrage.",
+    "leer_oder_weggelassen": "Normale benutzerdefinierte Frage — wird automatisch im VR-Board, in der Konsole und als eigene Spalte in subjective_responses.csv gespeichert."
+  },
+
+  "subHeader": "Bitte bewerten Sie den soeben erlebten Durchgang (ohne Zeitdruck):",
+  "submitButtonLabel": "Antworten speichern & weiter",
+  "submitLastTrialButtonLabel": "Speichern & Testlauf abschließen",
+  "abortButtonLabel": "Abbrechen (Exit)",
+  "prevPageButtonLabel": "← Zurück",
+  "nextPageButtonLabel": "Weiter →",
+  "itemsPerPage": 5,
+
+  "questions": [
+    {
+      "_typ_beispiel": "TYP 1: binary (Ja/Nein bzw. 2-Optionen-Button). Nummerierung '1. ' wird automatisch ergänzt.",
+      "id": "matched_real_heartbeat",
+      "type": "binary",
+      "prompt": "Passte das Feedback zu Ihrem eigenen Herzschlag?",
+      "consoleLabel": "Matched Heartbeat?",
+      "yesLabel": "JA — Echt",
+      "noLabel": "NEIN — Verändert",
+      "defaultBool": true,
+      "role": "discrimination_2afc"
+    },
+    {
+      "_typ_beispiel": "TYP 2: slider (Zahlenbereich mit Ziehen, -/+ Buttons und optionalen Skalenbeschriftungen 'ticks').",
+      "id": "perceived_hr_bpm",
+      "type": "slider",
+      "prompt": "Geschätzter eigener Puls (30–140 BPM)",
+      "consoleLabel": "Perceived HR",
+      "unit": "BPM",
+      "min": 30,
+      "max": 140,
+      "step": 1,
+      "buttonStep": 5,
+      "keyboardStep": 2,
+      "defaultValue": 70,
+      "minusLabel": "-5",
+      "plusLabel": "+5",
+      "ticks": [
+        "30",
+        "60",
+        "90",
+        "115",
+        "140 BPM"
+      ],
+      "role": "perceived_hr"
+    },
+    {
+      "_typ_beispiel": "TYP 3: likert (Einzelne Zahlen-Buttons von min bis max, z. B. 1–5, 1–7 oder 1–9).",
+      "id": "sam_valence",
+      "type": "likert",
+      "prompt": "Stimmung / Valenz (1 unangenehm – 9 angenehm)",
+      "consoleLabel": "SAM Valence",
+      "min": 1,
+      "max": 9,
+      "defaultValue": 5
+    },
+    {
+      "_typ_beispiel": "TYP 4: choice (Beliebige Text-Antworten als Buttons; gewählter Text landet 1:1 in der CSV-Spalte 'perceived_intensity').",
+      "id": "perceived_intensity",
+      "type": "choice",
+      "prompt": "Wie deutlich war das Feedback wahrnehmbar?",
+      "consoleLabel": "Intensität",
+      "options": [
+        "Gar nicht",
+        "Schwach",
+        "Genau richtig",
+        "Zu stark"
+      ],
+      "defaultOption": "Genau richtig"
+    },
+    {
+      "_typ_beispiel": "TYP 2 mit Sicherheitsrolle: fms_safety + safetyWarningThreshold (Warnfarbe + Abbruch-Dialog ab Wert >= 12).",
+      "id": "fms_sickness",
+      "type": "slider",
+      "prompt": "Unwohlsein / Übelkeit (FMS)",
+      "consoleLabel": "FMS Sickness",
+      "unit": "/ 20",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "buttonStep": 1,
+      "keyboardStep": 1,
+      "defaultValue": 0,
+      "minusLabel": "-",
+      "plusLabel": "+",
+      "ticks": [
+        "0 kein",
+        "5 leicht",
+        "10 mäßig",
+        "15 stark",
+        "20 extrem"
+      ],
+      "role": "fms_safety",
+      "safetyWarningThreshold": 12
+    },
+    {
+      "_typ_beispiel": "SEITE 2 BEISPIEL: Weil itemsPerPage = 5 ist, erscheint diese 6. Frage automatisch auf Seite 2/2 mit Zurück/Weiter-Navigation.",
+      "id": "presence_rating",
+      "type": "likert",
+      "prompt": "Wie stark fühlten Sie sich in der Waldlichtung anwesend? (1 gar nicht – 7 sehr stark)",
+      "consoleLabel": "Präsenz",
+      "min": 1,
+      "max": 7,
+      "defaultValue": 4
+    }
+  ]
+}
