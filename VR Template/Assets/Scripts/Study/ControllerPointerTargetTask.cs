@@ -41,7 +41,7 @@ namespace VRHeartbeatStudy
         public bool activeDuringFeedback = true;
         [Range(0.5f, 6.0f)]
         [Tooltip("Required continuous pointer hold time (seconds) to complete each target.")]
-        public float dwellDurationSec = 3.0f;
+        public float dwellDurationSec = 2.0f;
         [Tooltip("Short grace window (seconds) absorbing natural hand micro-tremor without losing dwell progress.")]
         [Range(0f, 0.4f)]
         public float aimLossGraceSec = 0.14f;

@@ -1351,7 +1351,9 @@ namespace VRHeartbeatStudy
 
             _startBtn.Label.text = "Umgebung laden (An Teilnehmer)";
             _startQuitBtn.Label.text = "Beenden";
-            _footerText.text = "Trigger / Maus zum Auswählen   |   Desktop-Konsole: Tab / H   |   Bridge: python polar_udp_bridge.py --ip <Quest-IP>";
+            _footerText.text = selectedMode == StudyRunMode.FullStudy_4x2
+                ? "Trigger / Maus zum Auswählen   |   Bridge: python polar_udp_bridge.py --ip <Quest-IP>"
+                : "Trigger / Maus zum Auswählen   |   Test-Konsole: Tab / H   |   Bridge: python polar_udp_bridge.py --ip <Quest-IP>";
 
             ShowScreenGroup(BoardScreen.StartMenu);
             RefreshVisualStates();

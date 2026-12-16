@@ -155,6 +155,8 @@ namespace VRHeartbeatStudy
         private float _lastSetupSensorRefreshTime = -10f;
         private string _cachedLocalIpHint;
 
+        public bool IsTestRun => runMode != StudyRunMode.FullStudy_4x2;
+
         private bool IsQuickTestMode => runMode == StudyRunMode.AudioTestRun_Quick ||
                                          runMode == StudyRunMode.VisualTestRun_Quick ||
                                          runMode == StudyRunMode.HapticTestRun_Quick ||
@@ -183,6 +185,11 @@ namespace VRHeartbeatStudy
         private void Awake()
         {
             ResolveReferences();
+
+            if (!IsTestRun)
+            {
+                showExperimenterConsole = false;
+            }
 
             if (feedbackController != null)
             {
@@ -305,6 +312,10 @@ namespace VRHeartbeatStudy
         {
             if (CurrentState != SessionState.Idle_Setup) return;
             runMode = nextMode;
+            if (!IsTestRun)
+            {
+                showExperimenterConsole = false;
+            }
             if (feedbackController != null)
             {
                 if (runMode == StudyRunMode.FullStudy_4x2)
@@ -423,6 +434,10 @@ namespace VRHeartbeatStudy
             }
 
             RebuildTrialSequence();
+            if (!IsTestRun)
+            {
+                showExperimenterConsole = false;
+            }
             CurrentTrialIndex = 0;
             CurrentEpochIndex = -1;
             PhaseElapsedSec = 0f;
@@ -864,7 +879,7 @@ namespace VRHeartbeatStudy
 
         private void Update()
         {
-            if (!XRSettings.isDeviceActive && (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.H)))
+            if (IsTestRun && !XRSettings.isDeviceActive && (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.H)))
             {
                 showExperimenterConsole = !showExperimenterConsole;
             }
@@ -1245,7 +1260,7 @@ namespace VRHeartbeatStudy
         }
 
         // =====================================================================
-        // Desktop Experimenter Console & Compact Test Status Bar (Non-XR Only)
+        // Desktop Experimenter Console & Compact Test Status Bar (Test Runs Only)
         // =====================================================================
 
         private void OnGUI()
@@ -1253,7 +1268,7 @@ namespace VRHeartbeatStudy
             _consoleGuiVisibleThisFrame = false;
             _statusBarGuiVisibleThisFrame = false;
 
-            if (XRSettings.isDeviceActive) return;
+            if (XRSettings.isDeviceActive || !IsTestRun) return;
 
             EnsureGuiStyles();
 
