@@ -1,7 +1,7 @@
 {
-  "subHeader": "Bitte bewerten Sie den Durchgang:",
-  "submitButtonLabel": "Antworten speichern & weiter",
-  "submitLastTrialButtonLabel": "Speichern & Testlauf abschließen",
+  "subHeader": "Bitte beantworten Sie die folgenden Fragen:",
+  "submitButtonLabel": "Weiter",
+  "submitLastTrialButtonLabel": "Abschließen",
   "abortButtonLabel": "Abbrechen (Exit)",
   "prevPageButtonLabel": "← Zurück",
   "nextPageButtonLabel": "Weiter →",

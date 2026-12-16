@@ -139,10 +139,20 @@ namespace VRHeartbeatStudy.Editor
                 Assert(session.CurrentState == SessionState.BetweenTrials_Ready, "Expected BetweenTrials_Ready after StartParticipantSession.");
                 Assert(session.PlannedTrialCount == 2, $"Expected 2 planned audio blocks, got {session.PlannedTrialCount}.");
                 Assert(board.ActiveScreen == InVRQuestionnaireDisplay.BoardScreen.BetweenBlocksReady, "Expected BetweenBlocksReady screen.");
-                Assert(!board.IsEnvironmentIsolated, "Environment must be visible on initial Participant Welcome screen.");
+                Assert(!board.IsEnvironmentIsolated, "Environment must be visible on minimal participant Start screen.");
+
+                // Verify 2-second controller button hold starts the trial cleanly (and early release resets)
+                board.StepStartHoldForTesting(true, 1.0f);
+                Assert(board.StartHoldProgress01 > 0.45f && board.StartHoldProgress01 < 0.55f,
+                    $"Expected ~0.50 start hold progress at 1.0 s, got {board.StartHoldProgress01:F2}.");
+                Assert(session.CurrentState == SessionState.BetweenTrials_Ready, "Must not start before 2 s hold completes.");
+                board.StepStartHoldForTesting(false, 0.1f);
+                Assert(board.StartHoldProgress01 <= 0.001f, "Releasing controller button early must reset hold progress.");
+                board.StepStartHoldForTesting(true, 1.0f);
+                board.StepStartHoldForTesting(true, 1.05f);
+                Assert(session.CurrentState == SessionState.Running_Baseline, "Holding controller button for 2 s must start trial.");
 
                 // Block 1: Aud_Real
-                session.StartCurrentTrial();
                 Assert(session.CurrentState == SessionState.Running_Baseline, "Expected Running_Baseline in Block 1.");
                 Assert(!board.IsVisible, "Board must be hidden during Baseline.");
                 Assert(!board.IsEnvironmentIsolated, "Environment isolation must restore during Baseline.");

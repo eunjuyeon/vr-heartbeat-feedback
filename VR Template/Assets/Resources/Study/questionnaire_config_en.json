@@ -1,7 +1,7 @@
 {
-  "subHeader": "Please rate the block you just experienced (no time pressure):",
-  "submitButtonLabel": "Save Responses & Continue",
-  "submitLastTrialButtonLabel": "Save & Finish Study",
+  "subHeader": "Please answer the following questions:",
+  "submitButtonLabel": "Continue",
+  "submitLastTrialButtonLabel": "Finish",
   "abortButtonLabel": "Stop (Exit)",
   "prevPageButtonLabel": "← Back",
   "nextPageButtonLabel": "Next →",

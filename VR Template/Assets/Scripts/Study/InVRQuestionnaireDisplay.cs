@@ -187,6 +187,7 @@ namespace VRHeartbeatStudy
         private Font _studyFont;
 
         private Collider _bgCollider;
+        private readonly List<GameObject> _panelChromeObjects = new List<GameObject>(8);
         private TextMesh _headerText;
         private TextMesh _subHeaderText;
         private TextMesh _footerText;
@@ -214,10 +215,23 @@ namespace VRHeartbeatStudy
         private string _setupIpHint = "<Quest-IP>:5005";
         private bool _isInitialParticipantWelcome;
 
-        // BetweenBlocks refs
+        // BetweenBlocks refs (minimal centered Start button + 2 s controller-hold bar)
+        [Header("Participant Start Button Hold")]
+        [Tooltip("Seconds the participant can hold a controller button (Trigger / A / X / Grip) to start.")]
+        public float startHoldDurationSec = 2.0f;
+
         private TextMesh _betweenBodyText;
         private ButtonWidget _startBlockBtn;
         private ButtonWidget _betweenAbortBtn;
+        private GameObject _startHoldFillBg;
+        private Transform _startHoldFillQuad;
+        private float _startHoldElapsed;
+        private bool _startHoldTriggered;
+        private const float StartHoldBarWidth = 0.80f;
+
+        public float StartHoldProgress01 => startHoldDurationSec > 0.001f
+            ? Mathf.Clamp01(_startHoldElapsed / startHoldDurationSec)
+            : 0f;
 
         // Survey refs (built dynamically from questionnaire_config.json)
         private QuestionnaireConfig _surveyConfig;
@@ -370,6 +384,7 @@ namespace VRHeartbeatStudy
             _buttonMap.Clear();
             _sliderMap.Clear();
             _allButtons.Clear();
+            _panelChromeObjects.Clear();
 
             CreateMaterials();
 
@@ -386,9 +401,10 @@ namespace VRHeartbeatStudy
             _contentRoot = contentGo.transform;
 
             // Subtle frame border behind card
-            CreateQuad("OuterBorder", _contentRoot,
+            GameObject outerBorder = CreateQuad("OuterBorder", _contentRoot,
                 new Vector3(0f, 0f, 0.004f), new Vector3(DesignWidth + 0.024f, DesignHeight + 0.024f, 1f),
                 _outerBorderMat);
+            _panelChromeObjects.Add(outerBorder);
 
             // Opaque card background + collider
             GameObject bgQuad = CreateQuad("PanelBackground", _contentRoot,
@@ -397,30 +413,37 @@ namespace VRHeartbeatStudy
             BoxCollider bgCol = bgQuad.AddComponent<BoxCollider>();
             bgCol.size = new Vector3(1f, 1f, 0.02f);
             _bgCollider = bgCol;
+            _panelChromeObjects.Add(bgQuad);
 
             // Top accent strip & crisp dividers
-            CreateQuad("TopAccentBar", _contentRoot,
+            GameObject topAccent = CreateQuad("TopAccentBar", _contentRoot,
                 new Vector3(0f, DesignHeight * 0.5f - 0.015f, -0.002f),
                 new Vector3(DesignWidth, 0.030f, 1f),
                 panelAccentMaterial != null ? panelAccentMaterial : _runtimeAccentMat);
+            _panelChromeObjects.Add(topAccent);
 
-            CreateQuad("HeaderDivider", _contentRoot,
+            GameObject headerDiv = CreateQuad("HeaderDivider", _contentRoot,
                 new Vector3(0f, 0.482f, -0.002f), new Vector3(2.00f, 0.004f, 1f), _dividerMat);
+            _panelChromeObjects.Add(headerDiv);
 
-            CreateQuad("FooterDivider", _contentRoot,
+            GameObject footerDiv = CreateQuad("FooterDivider", _contentRoot,
                 new Vector3(0f, -0.575f, -0.002f), new Vector3(2.00f, 0.004f, 1f), _dividerMat);
+            _panelChromeObjects.Add(footerDiv);
 
             _headerText = CreateTextObject("HeaderText", _contentRoot,
                 new Vector3(0f, 0.625f, -0.014f),
                 TextAnchor.UpperCenter, 96, 0.0044f, HeaderTextColor, FontStyle.Bold);
+            _panelChromeObjects.Add(_headerText.gameObject);
 
             _subHeaderText = CreateTextObject("SubHeaderText", _contentRoot,
                 new Vector3(0f, 0.545f, -0.014f),
                 TextAnchor.UpperCenter, 76, 0.0035f, SubHeaderColor, FontStyle.Normal);
+            _panelChromeObjects.Add(_subHeaderText.gameObject);
 
             _footerText = CreateTextObject("FooterText", _contentRoot,
                 new Vector3(0f, -0.640f, -0.014f),
                 TextAnchor.LowerCenter, 68, 0.0031f, FooterColor, FontStyle.Italic);
+            _panelChromeObjects.Add(_footerText.gameObject);
 
             BuildStartMenuScreen();
             BuildBetweenBlocksScreen();
@@ -585,20 +608,28 @@ namespace VRHeartbeatStudy
             _betweenBlocksGroup = new GameObject("Screen_BetweenBlocks");
             _betweenBlocksGroup.transform.SetParent(_contentRoot, false);
 
-            CreateQuad("BetweenInfoCard", _betweenBlocksGroup.transform,
-                new Vector3(0f, 0.06f, -0.002f), new Vector3(1.92f, 0.64f, 1f), _infoCardMat);
+            // Minimal centered floating Start button (no study design / procedure info for participants)
+            _startBlockBtn = CreateButton("StartBlockBtn", _betweenBlocksGroup.transform,
+                new Vector3(0f, 0.04f, -0.005f), new Vector2(0.88f, 0.25f),
+                "Start", 104, 0.0052f, WidgetKind.StartBlockButton, 0);
+
+            // 2-second controller-hold progress bar embedded along the bottom of the Start button
+            _startHoldFillBg = CreateQuad("StartHoldBarBg", _betweenBlocksGroup.transform,
+                new Vector3(0f, -0.062f, -0.012f), new Vector3(StartHoldBarWidth, 0.024f, 1f), _trackMat);
+
+            GameObject holdFillGo = CreateQuad("StartHoldBarFill", _betweenBlocksGroup.transform,
+                new Vector3(-StartHoldBarWidth * 0.5f, -0.062f, -0.015f), new Vector3(0.0001f, 0.024f, 1f), _fillNormalMat);
+            _startHoldFillQuad = holdFillGo.transform;
 
             _betweenBodyText = CreateTextObject("BetweenBodyText", _betweenBlocksGroup.transform,
-                new Vector3(0f, 0.06f, -0.014f),
-                TextAnchor.MiddleCenter, 80, 0.0038f, NormalRowColor, FontStyle.Normal);
+                new Vector3(0f, -0.175f, -0.014f),
+                TextAnchor.MiddleCenter, 68, 0.0033f, HeaderTextColor, FontStyle.Normal);
 
-            _startBlockBtn = CreateButton("StartBlockBtn", _betweenBlocksGroup.transform,
-                new Vector3(-0.33f, -0.43f, -0.005f), new Vector2(1.22f, 0.145f),
-                "Block starten", 84, 0.0040f, WidgetKind.StartBlockButton, 0);
-
+            // Keep abort button widget instantiated (hidden on minimal participant Start screen)
             _betweenAbortBtn = CreateButton("BetweenAbortBtn", _betweenBlocksGroup.transform,
                 new Vector3(0.64f, -0.43f, -0.005f), new Vector2(0.60f, 0.145f),
                 "Abbrechen (Exit)", 76, 0.0036f, WidgetKind.AbortButton, 0);
+            _betweenAbortBtn.Root.SetActive(false);
         }
 
         public void SetQuestionnaireConfig(QuestionnaireConfig config)
@@ -1346,78 +1377,22 @@ namespace VRHeartbeatStudy
             _isInitialParticipantWelcome = isInitialParticipantWelcome;
             _focusRow = 0;
             _focusActionCol = 0;
+            ResetStartHoldState();
             bool en = _language == StudyLanguage.English;
 
-            string modalityLabel = modality switch
+            // Blinded participant screen: zero study design, modality, or procedure details.
+            // Just a centered Start button (clickable or 2 s controller button hold) inside the forest clearing.
+            _headerText.text = string.Empty;
+            _subHeaderText.text = string.Empty;
+            _footerText.text = string.Empty;
+            _startBlockBtn.Label.text = "Start";
+            _betweenBodyText.text = en
+                ? "Click Start or hold controller button for 2 s"
+                : "Start anklicken oder Controller-Taste 2 s gedrückt halten";
+            if (_betweenAbortBtn != null && _betweenAbortBtn.Root != null)
             {
-                FeedbackModality.Audio => en
-                    ? "Audio Biofeedback (Heartbeat Sound)"
-                    : "Audio-Biofeedback (Herzschlag-Ton)",
-                FeedbackModality.Visual => en
-                    ? "Visual Biofeedback (Peripheral Pulse)"
-                    : "Visuelles Biofeedback (Peripherer Puls)",
-                FeedbackModality.Haptic => en
-                    ? "Haptic Biofeedback (Controller Vibration)"
-                    : "Haptisches Biofeedback (Controller-Vibration)",
-                FeedbackModality.Combined => en
-                    ? "Combined Biofeedback (Visual + Audio + Haptic)"
-                    : "Kombiniertes Biofeedback (Bild + Ton + Vibration)",
-                _ => "Baseline"
-            };
-
-            if (isInitialParticipantWelcome)
-            {
-                _headerText.text = en
-                    ? "Welcome to the VR Heartbeat Study"
-                    : "Willkommen zur VR-Herzfrequenz-Studie";
-                _subHeaderText.text = en
-                    ? $"Please take a moment to look around.  |  Block 1 of {totalTrials}: {modalityLabel}"
-                    : $"Nehmen Sie sich kurz Zeit, sich umzusehen.  |  Block 1 von {totalTrials}: {modalityLabel}";
-                _betweenBodyText.text = en
-                    ? $"What to expect ({totalTrials} blocks):\n\n" +
-                      $"1. Calm Baseline ({baselineSec:F0} s):  Relax and look around the forest clearing\n" +
-                      $"2. Heartbeat Feedback ({feedbackSec:F0} s):  Notice the heartbeat feedback while holding\n" +
-                      "    the controller pointer for 3 s on appearing light points\n" +
-                      $"3. Short Questionnaire ({washoutSec:F0} s):  Rate your pulse, mood & comfort\n\n" +
-                      "Whenever you feel comfortable and ready, press Start below."
-                    : $"Ablauf der Studie ({totalTrials} Blöcke):\n\n" +
-                      $"1. Ruhe-Baseline ({baselineSec:F0} s):  Ruhig in die Waldlichtung blicken (kein Feedback)\n" +
-                      $"2. Herzschlag-Feedback ({feedbackSec:F0} s):  Auf das Feedback achten und mit dem\n" +
-                      "    Controller-Pointer ca. 3 s auf erscheinende Lichtpunkte zeigen\n" +
-                      $"3. Kurze Umfrage ({washoutSec:F0} s):  Einschätzung zu Puls, Stimmung & Wohlbefinden\n\n" +
-                      "Klicken Sie auf Start, sobald Sie bereit sind.";
-
-                _startBlockBtn.Label.text = en ? "Ready — Start Study" : "Bereit — Studie starten";
+                _betweenAbortBtn.Root.SetActive(false);
             }
-            else
-            {
-                _headerText.text = en
-                    ? $"Block {nextTrialNum} of {totalTrials} — Ready?"
-                    : $"Block {nextTrialNum} von {totalTrials} — Bereit?";
-                _subHeaderText.text = en
-                    ? $"Modality in this block: {modalityLabel}"
-                    : $"Modalität in diesem Block: {modalityLabel}";
-                _betweenBodyText.text = en
-                    ? "Block procedure:\n\n" +
-                      $"1. Baseline ({baselineSec:F0} s):  Look calmly into the forest clearing (no feedback)\n" +
-                      $"2. Feedback ({feedbackSec:F0} s):  Pay attention to the heartbeat feedback\n" +
-                      "    • Side task: Point the controller for 3 s at appearing light targets\n" +
-                      $"3. Short Survey ({washoutSec:F0} s):  Rate your pulse, mood & comfort\n\n" +
-                      "Press Start when you are ready for the next block."
-                    : "Ablauf dieses Blocks:\n\n" +
-                      $"1. Baseline ({baselineSec:F0} s):  Ruhig in die Waldlichtung blicken (kein Feedback)\n" +
-                      $"2. Feedback ({feedbackSec:F0} s):  Auf das Herzschlag-Feedback achten\n" +
-                      "    • Nebenaufgabe: Mit dem Controller-Pointer 3 s auf erscheinende Lichtpunkte zeigen\n" +
-                      $"3. Zwischenumfrage ({washoutSec:F0} s):  Kurze Einschätzung zu Puls, Stimmung & Wohlbefinden\n\n" +
-                      "Hinweis: Sobald Sie starten, wird die Waldlichtung eingeblendet.";
-
-                _startBlockBtn.Label.text = en ? $"Start Block {nextTrialNum}" : $"Block {nextTrialNum} starten";
-            }
-
-            _betweenAbortBtn.Label.text = en ? "Stop (Exit)" : "Abbrechen (Exit)";
-            _footerText.text = en
-                ? "Trigger / Click / Enter to start   |   Menu / B / Esc: Safe exit anytime"
-                : "Trigger / Klicken / Enter zum Starten   |   Menü / B-Taste / Esc: Sicherer Ausstieg";
 
             ShowScreenGroup(BoardScreen.BetweenBlocksReady);
             RefreshVisualStates();
@@ -1487,13 +1462,13 @@ namespace VRHeartbeatStudy
             bool en = _language == StudyLanguage.English;
 
             _headerText.text = title;
-            _subHeaderText.text = en ? "Safety & Exit Confirmation" : "Sicherheits- und Ausstiegsabfrage";
+            _subHeaderText.text = string.Empty;
             _exitConfirmBodyText.text = message;
             _btnExitConfirm.Label.text = confirmLabel;
             _btnExitCancel.Label.text = cancelLabel;
             _footerText.text = en
-                ? "All recorded heart rate intervals, epochs, and responses remain safely saved."
-                : "Alle bisher erfassten RR-Intervalle, Epochen und Antworten bleiben vollständig gespeichert.";
+                ? "You can stop at any time."
+                : "Sie können jederzeit abbrechen.";
 
             ShowScreenGroup(BoardScreen.ExitConfirm);
             RefreshVisualStates();
@@ -1513,25 +1488,25 @@ namespace VRHeartbeatStudy
             _focusActionCol = 0;
             bool en = _language == StudyLanguage.English;
 
+            // Blinded participant completion screen (no block breakdown, conditions, or internal file paths)
             _headerText.text = completedNormally
-                ? (en ? "Study Completed — Thank You!" : "Studie erfolgreich abgeschlossen — Vielen Dank!")
-                : (en ? "Session Stopped Safely" : "Durchgang sicher beendet (Abbruch)");
-            _subHeaderText.text = en
-                ? $"Status: {statusLabel}   |   Completed blocks: {completedTrials} / {totalTrials}"
-                : $"Status: {statusLabel}   |   Abgeschlossene Blöcke: {completedTrials} / {totalTrials}";
+                ? (en ? "Thank You!" : "Vielen Dank!")
+                : (en ? "Session Ended" : "Beendet");
+            _subHeaderText.text = string.Empty;
 
-            string body = string.IsNullOrWhiteSpace(summaryLines)
-                ? (en ? "No completed blocks recorded." : "Keine abgeschlossenen Blöcke aufgezeichnet.")
-                : (en ? $"Debriefing summary:\n{summaryLines}" : $"Auflösung (Debriefing):\n{summaryLines}");
-            body += en
-                ? $"\n\nSaved CSV/JSON data:\n{savedFolderPath}"
-                : $"\n\nGespeicherte CSV/JSON-Daten:\n{savedFolderPath}";
-            _exitSummaryBodyText.text = body;
-            _btnRestartSession.Label.text = en ? "Back to Experimenter Setup" : "Zurück zum Setup-Menü";
+            _exitSummaryBodyText.anchor = TextAnchor.MiddleCenter;
+            _exitSummaryBodyText.alignment = TextAlignment.Center;
+            _exitSummaryBodyText.transform.localPosition = new Vector3(0f, 0.04f, -0.014f);
+            _exitSummaryBodyText.text = completedNormally
+                ? (en
+                    ? "The session is complete.\n\nPlease remove the VR headset and hand it back."
+                    : "Der Durchgang ist abgeschlossen.\n\nBitte nehmen Sie die VR-Brille ab und geben Sie sie zurück.")
+                : (en
+                    ? "The session has ended.\n\nPlease remove the VR headset and hand it back."
+                    : "Der Durchgang wurde beendet.\n\nBitte nehmen Sie die VR-Brille ab und geben Sie sie zurück.");
+            _btnRestartSession.Label.text = en ? "Back to Setup" : "Zurück zum Setup";
             _btnSummaryQuit.Label.text = en ? "Quit" : "Beenden";
-            _footerText.text = en
-                ? "Please hand the headset back to the experimenter."
-                : "Bitte geben Sie das Headset an die Studienleitung zurück.";
+            _footerText.text = string.Empty;
 
             ShowScreenGroup(BoardScreen.ExitSummary);
             RefreshVisualStates();
@@ -1556,12 +1531,26 @@ namespace VRHeartbeatStudy
             _activeScreen = screen;
             _activeDragSlider = null;
             _hoveredCollider = null;
+            if (screen != BoardScreen.BetweenBlocksReady)
+            {
+                ResetStartHoldState();
+            }
 
             bool showBoard = screen != BoardScreen.Hidden;
             bool wasHidden = !_isVisible;
-            bool isolateEnv = !(screen == BoardScreen.BetweenBlocksReady && _isInitialParticipantWelcome);
+            // Participant Start button floats cleanly inside the forest clearing (never isolates environment)
+            bool isMinimalStartScreen = screen == BoardScreen.BetweenBlocksReady;
+            bool isolateEnv = !isMinimalStartScreen;
 
             SetVisible(showBoard, isolateEnvironment: isolateEnv);
+
+            for (int i = 0; i < _panelChromeObjects.Count; i++)
+            {
+                if (_panelChromeObjects[i] != null)
+                {
+                    _panelChromeObjects[i].SetActive(!isMinimalStartScreen);
+                }
+            }
 
             if (showBoard)
             {
@@ -1569,7 +1558,7 @@ namespace VRHeartbeatStudy
             }
 
             if (_startMenuGroup != null) _startMenuGroup.SetActive(screen == BoardScreen.StartMenu);
-            if (_betweenBlocksGroup != null) _betweenBlocksGroup.SetActive(screen == BoardScreen.BetweenBlocksReady);
+            if (_betweenBlocksGroup != null) _betweenBlocksGroup.SetActive(isMinimalStartScreen);
             if (_surveyGroup != null) _surveyGroup.SetActive(screen == BoardScreen.InterBlockSurvey);
             if (_exitConfirmGroup != null) _exitConfirmGroup.SetActive(screen == BoardScreen.ExitConfirm);
             if (_exitSummaryGroup != null) _exitSummaryGroup.SetActive(screen == BoardScreen.ExitSummary);
@@ -1945,16 +1934,94 @@ namespace VRHeartbeatStudy
                     }
                 }
 
-                bool triggerFallbackActivate = triggerPressed && !_wasTriggerPressed && widgetHit == null;
-                bool primaryActivate = primaryPressed && !_wasPrimaryPressed;
-                if (triggerFallbackActivate || primaryActivate)
+                bool isStartHoldScreen = _activeScreen == BoardScreen.BetweenBlocksReady;
+                if (!isStartHoldScreen)
                 {
-                    ActivateFocusedControl();
+                    bool triggerFallbackActivate = triggerPressed && !_wasTriggerPressed && widgetHit == null;
+                    bool primaryActivate = primaryPressed && !_wasPrimaryPressed;
+                    if (triggerFallbackActivate || primaryActivate)
+                    {
+                        ActivateFocusedControl();
+                    }
                 }
+            }
+
+            if (_activeScreen == BoardScreen.BetweenBlocksReady)
+            {
+                // On the minimal participant Start screen, holding any controller button (Left or Right)
+                // for 2 seconds starts cleanly without requiring laser aim or right-hand dominance.
+                InputDevice leftHand = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+                bool rightGrip = rightHand.isValid && rightHand.TryGetFeatureValue(CommonUsages.gripButton, out bool rg) && rg;
+                bool leftTrig = leftHand.isValid && leftHand.TryGetFeatureValue(CommonUsages.triggerButton, out bool lt) && lt;
+                bool leftPrim = leftHand.isValid && leftHand.TryGetFeatureValue(CommonUsages.primaryButton, out bool lp) && lp;
+                bool leftGrip = leftHand.isValid && leftHand.TryGetFeatureValue(CommonUsages.gripButton, out bool lg) && lg;
+                bool anyHoldPressed = triggerPressed || primaryPressed || rightGrip || leftTrig || leftPrim || leftGrip;
+                StepStartHold(anyHoldPressed, Time.unscaledDeltaTime);
             }
 
             _wasTriggerPressed = triggerPressed;
             _wasPrimaryPressed = primaryPressed;
+        }
+
+        /// <summary>
+        /// Deterministic test helper for verifying the 2-second controller-hold start mechanism.
+        /// </summary>
+        public void StepStartHoldForTesting(bool held, float dt)
+        {
+            if (_activeScreen != BoardScreen.BetweenBlocksReady) return;
+            StepStartHold(held, dt);
+        }
+
+        private void ResetStartHoldState()
+        {
+            _startHoldElapsed = 0f;
+            _startHoldTriggered = false;
+            UpdateStartHoldVisuals();
+        }
+
+        private void StepStartHold(bool held, float dt)
+        {
+            if (_startHoldTriggered) return;
+
+            float duration = Mathf.Max(0.25f, startHoldDurationSec);
+            if (held)
+            {
+                _startHoldElapsed = Mathf.Min(duration, _startHoldElapsed + Mathf.Max(0f, dt));
+                UpdateStartHoldVisuals();
+                if (_startHoldElapsed >= duration)
+                {
+                    _startHoldTriggered = true;
+                    OnStartNextBlockRequested?.Invoke();
+                }
+            }
+            else if (_startHoldElapsed > 0f)
+            {
+                _startHoldElapsed = 0f;
+                UpdateStartHoldVisuals();
+            }
+        }
+
+        private void UpdateStartHoldVisuals()
+        {
+            float p = StartHoldProgress01;
+            if (_startHoldFillQuad != null)
+            {
+                float w = Mathf.Max(0.0001f, StartHoldBarWidth * p);
+                _startHoldFillQuad.localScale = new Vector3(w, 0.024f, 1f);
+                _startHoldFillQuad.localPosition = new Vector3(-StartHoldBarWidth * 0.5f + w * 0.5f, -0.062f, -0.015f);
+            }
+            if (_startBlockBtn != null && _startBlockBtn.Label != null && _activeScreen == BoardScreen.BetweenBlocksReady)
+            {
+                if (p > 0.01f && p < 1f)
+                {
+                    float rem = Mathf.Max(0.1f, startHoldDurationSec - _startHoldElapsed);
+                    _startBlockBtn.Label.text = $"Start  ({rem:F1} s)";
+                }
+                else
+                {
+                    _startBlockBtn.Label.text = "Start";
+                }
+            }
         }
 
         private void RaycastAllBoard(Ray ray, out Collider bestWidgetCol, out RaycastHit bestWidgetHit, out bool hitBoard)
@@ -2396,8 +2463,8 @@ namespace VRHeartbeatStudy
                 ? (en ? $" (Page {_currentSurveyPage + 1}/{pageCount})" : $" (Seite {_currentSurveyPage + 1}/{pageCount})")
                 : string.Empty;
             _headerText.text = en
-                ? $"Block {_surveyTrialNum} / {_surveyTotalTrials} — Questionnaire{pageTag} & Rest ({mins:00}:{secs:00})"
-                : $"Block {_surveyTrialNum} / {_surveyTotalTrials} — Zwischenumfrage{pageTag} & Ruhepause ({mins:00}:{secs:00})";
+                ? (!_canSubmitNow ? $"Short Questions{pageTag}  ({mins:00}:{secs:00})" : $"Short Questions{pageTag}")
+                : (!_canSubmitNow ? $"Kurze Fragen{pageTag}  ({mins:00}:{secs:00})" : $"Kurze Fragen{pageTag}");
 
             if (_btnSubmitSurvey != null)
             {
