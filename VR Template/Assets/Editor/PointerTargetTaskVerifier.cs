@@ -112,6 +112,7 @@ namespace VRHeartbeatStudy.Editor
 
                 // 1. Must stay inactive during Idle_Setup and BetweenTrials_Ready
                 Assert(!task.IsTaskActive && !task.HasVisibleTarget, "Task must be hidden during Idle_Setup.");
+                session.SelectRunMode(StudyRunMode.AudioTestRun_Quick);
                 session.StartParticipantSession("TEST_PTR_01", 0);
                 string sessionDir = logger.ActiveSessionDirectory;
                 Assert(!task.IsTaskActive && !task.HasVisibleTarget, "Task must stay hidden during BetweenTrials_Ready.");

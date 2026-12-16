@@ -173,7 +173,7 @@ namespace VRHeartbeatStudy.Editor
                 m.SetFloat("_SubsurfaceStrength", 0.04f);
             });
 
-            Material birchBarkMat = CreateOrUpdateMaterial("BirchBarkMat.mat", "Standard", m =>
+            Material birchBarkMat = CreateOrUpdateMaterial("BirchBarkMat.mat", "Custom/VRStudy/MatteLit", m =>
             {
                 m.enableInstancing = true;
                 m.SetTexture("_MainTex", birchTex);
@@ -187,7 +187,7 @@ namespace VRHeartbeatStudy.Editor
                 m.SetFloat("_Metallic", 0f);
             });
 
-            Material pineBarkMat = CreateOrUpdateMaterial("PineBarkMat.mat", "Standard", m =>
+            Material pineBarkMat = CreateOrUpdateMaterial("PineBarkMat.mat", "Custom/VRStudy/MatteLit", m =>
             {
                 m.enableInstancing = true;
                 m.SetTexture("_MainTex", pineTex);
@@ -215,7 +215,7 @@ namespace VRHeartbeatStudy.Editor
                 m.SetFloat("_Metallic", 0f);
             });
 
-            Material weatheredWoodMat = CreateOrUpdateMaterial("WeatheredWoodMat.mat", "Standard", m =>
+            Material weatheredWoodMat = CreateOrUpdateMaterial("WeatheredWoodMat.mat", "Custom/VRStudy/MatteLit", m =>
             {
                 m.enableInstancing = true;
                 m.SetTexture("_MainTex", woodTex);
@@ -257,15 +257,19 @@ namespace VRHeartbeatStudy.Editor
                 ConfigureTransparentParticleMaterial(m, cloudClusterTex, new Color(1.0f, 1.0f, 1.0f, 0.70f), additive: false);
             });
 
-            Material avatarSkinMat = CreateOrUpdateMaterial("AvatarNeutralMat.mat", "Standard", m =>
+            Material avatarSkinMat = CreateOrUpdateMaterial("AvatarNeutralMat.mat", "Custom/VRStudy/MatteLit", m =>
             {
+                m.enableInstancing = true;
+                m.DisableKeyword("_NORMALMAP");
                 m.SetColor("_Color", new Color(0.70f, 0.58f, 0.50f, 1f));
                 m.SetFloat("_Glossiness", 0.10f);
                 m.SetFloat("_Metallic", 0f);
             });
 
-            Material avatarClothMat = CreateOrUpdateMaterial("AvatarClothingMat.mat", "Standard", m =>
+            Material avatarClothMat = CreateOrUpdateMaterial("AvatarClothingMat.mat", "Custom/VRStudy/MatteLit", m =>
             {
+                m.enableInstancing = true;
+                m.DisableKeyword("_NORMALMAP");
                 m.SetColor("_Color", new Color(0.28f, 0.35f, 0.33f, 1f));
                 m.SetFloat("_Glossiness", 0.08f);
                 m.SetFloat("_Metallic", 0f);
@@ -305,17 +309,29 @@ namespace VRHeartbeatStudy.Editor
             // 3. Persistent Meshes & Prefabs
             Mesh groundMesh = SaveMeshAsset("ClearingGround.asset", BuildGroundMesh());
 
-            Mesh pineTrunkMesh = SaveMeshAsset("PineTree_Trunk.asset", BuildPineTrunkMesh());
-            Mesh pineFoliageMesh = SaveMeshAsset("PineTree_Foliage.asset", BuildPineFoliageMesh(rng));
+            Mesh pineTrunkMesh = SaveMeshAsset("PineTree_Trunk.asset", BuildPineTrunkMesh(farLod: false));
+            Mesh pineFoliageMesh = SaveMeshAsset("PineTree_Foliage.asset", BuildPineFoliageMesh(rng, farLod: false));
             GameObject pinePrefab = SaveTwoPartTreePrefab("PineTree.prefab", pineTrunkMesh, pineBarkMat, pineFoliageMesh, pineBoughsMat);
 
-            Mesh birchTrunkMesh = SaveMeshAsset("BirchTree_Trunk.asset", BuildBirchTrunkMesh());
-            Mesh birchFoliageMesh = SaveMeshAsset("BirchTree_Foliage.asset", BuildBirchFoliageMesh(rng));
+            Mesh pineTrunkFarMesh = SaveMeshAsset("PineTree_Far_Trunk.asset", BuildPineTrunkMesh(farLod: true));
+            Mesh pineFoliageFarMesh = SaveMeshAsset("PineTree_Far_Foliage.asset", BuildPineFoliageMesh(rng, farLod: true));
+            GameObject pineFarPrefab = SaveTwoPartTreePrefab("PineTree_Far.prefab", pineTrunkFarMesh, pineBarkMat, pineFoliageFarMesh, pineBoughsMat);
+
+            Mesh birchTrunkMesh = SaveMeshAsset("BirchTree_Trunk.asset", BuildBirchTrunkMesh(farLod: false));
+            Mesh birchFoliageMesh = SaveMeshAsset("BirchTree_Foliage.asset", BuildBirchFoliageMesh(rng, farLod: false));
             GameObject birchPrefab = SaveTwoPartTreePrefab("BirchTree.prefab", birchTrunkMesh, birchBarkMat, birchFoliageMesh, birchLeavesMat);
 
-            Mesh oakTrunkMesh = SaveMeshAsset("BroadleafTree_Trunk.asset", BuildBroadleafTrunkMesh());
-            Mesh oakFoliageMesh = SaveMeshAsset("BroadleafTree_Foliage.asset", BuildBroadleafFoliageMesh(rng));
+            Mesh birchTrunkFarMesh = SaveMeshAsset("BirchTree_Far_Trunk.asset", BuildBirchTrunkMesh(farLod: true));
+            Mesh birchFoliageFarMesh = SaveMeshAsset("BirchTree_Far_Foliage.asset", BuildBirchFoliageMesh(rng, farLod: true));
+            GameObject birchFarPrefab = SaveTwoPartTreePrefab("BirchTree_Far.prefab", birchTrunkFarMesh, birchBarkMat, birchFoliageFarMesh, birchLeavesMat);
+
+            Mesh oakTrunkMesh = SaveMeshAsset("BroadleafTree_Trunk.asset", BuildBroadleafTrunkMesh(farLod: false));
+            Mesh oakFoliageMesh = SaveMeshAsset("BroadleafTree_Foliage.asset", BuildBroadleafFoliageMesh(rng, farLod: false));
             GameObject oakPrefab = SaveTwoPartTreePrefab("BroadleafTree.prefab", oakTrunkMesh, pineBarkMat, oakFoliageMesh, oakLeavesMat);
+
+            Mesh oakTrunkFarMesh = SaveMeshAsset("BroadleafTree_Far_Trunk.asset", BuildBroadleafTrunkMesh(farLod: true));
+            Mesh oakFoliageFarMesh = SaveMeshAsset("BroadleafTree_Far_Foliage.asset", BuildBroadleafFoliageMesh(rng, farLod: true));
+            GameObject oakFarPrefab = SaveTwoPartTreePrefab("BroadleafTree_Far.prefab", oakTrunkFarMesh, pineBarkMat, oakFoliageFarMesh, oakLeavesMat);
 
             Mesh rockMeshA = SaveMeshAsset("MossyRock_A.asset", BuildMossyRockMesh("MossyRock_A", 101, 1.0f, 0.65f, 0.88f));
             Mesh rockMeshB = SaveMeshAsset("MossyRock_B.asset", BuildMossyRockMesh("MossyRock_B", 202, 1.25f, 0.52f, 1.05f));
@@ -346,7 +362,7 @@ namespace VRHeartbeatStudy.Editor
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1.0f, 0.95f, 0.87f);
-            sun.intensity = 1.12f;
+            sun.intensity = 1.25f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.62f;
             sun.shadowBias = 0.04f;
@@ -356,9 +372,9 @@ namespace VRHeartbeatStudy.Editor
             RenderSettings.skybox = skyboxMat;
             RenderSettings.sun = sun;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.48f, 0.66f, 0.86f);
-            RenderSettings.ambientEquatorColor = new Color(0.39f, 0.50f, 0.33f);
-            RenderSettings.ambientGroundColor = new Color(0.18f, 0.22f, 0.14f);
+            RenderSettings.ambientSkyColor = new Color(0.54f, 0.72f, 0.92f);
+            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.56f, 0.38f);
+            RenderSettings.ambientGroundColor = new Color(0.21f, 0.25f, 0.16f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.76f, 0.85f, 0.92f);
@@ -404,8 +420,8 @@ namespace VRHeartbeatStudy.Editor
                 mr.receiveShadows = true;
             }
 
-            // Trees (Inner sunlit clearing frame, Mid forest, Outer hillside backdrop)
-            PlaceClearingForest(envRoot.transform, rng, pinePrefab, birchPrefab, oakPrefab);
+            // Trees (Inner sunlit clearing frame, Mid forest, Outer hillside backdrop with distance-tiered meshes)
+            PlaceClearingForest(envRoot.transform, rng, pinePrefab, birchPrefab, oakPrefab, pineFarPrefab, birchFarPrefab, oakFarPrefab);
 
             // Natural Props & Calming Details
             PlaceClearingProps(envRoot.transform, rng, rockMeshA, rockMeshB, mossyRockMat, bushMesh, foliageMat, fernMesh, grassMat, logMesh, pineBarkMat, stoneMesh, benchPrefab);
@@ -565,9 +581,22 @@ namespace VRHeartbeatStudy.Editor
                 importer.filterMode = FilterMode.Bilinear;
                 importer.anisoLevel = wrapMode == TextureWrapMode.Repeat ? 4 : 1;
                 importer.mipmapEnabled = !alphaTransparency;
+                int androidMaxSize = filename == "MeadowDetail.png" ? 1024 : Mathf.Min(512, Mathf.Max(width, height));
+                ConfigureAndroidAstcOverride(importer, androidMaxSize, TextureImporterFormat.ASTC_6x6);
                 importer.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+        }
+
+        private static void ConfigureAndroidAstcOverride(TextureImporter importer, int maxSize, TextureImporterFormat format)
+        {
+            TextureImporterPlatformSettings androidSettings = importer.GetPlatformTextureSettings("Android");
+            androidSettings.name = "Android";
+            androidSettings.overridden = true;
+            androidSettings.maxTextureSize = maxSize;
+            androidSettings.format = format;
+            androidSettings.compressionQuality = 50;
+            importer.SetPlatformTextureSettings(androidSettings);
         }
 
         private static Texture2D CreateAndSaveNormalMap(
@@ -625,6 +654,7 @@ namespace VRHeartbeatStudy.Editor
                 importer.filterMode = FilterMode.Bilinear;
                 importer.anisoLevel = 4;
                 importer.mipmapEnabled = true;
+                ConfigureAndroidAstcOverride(importer, Mathf.Min(512, Mathf.Max(width, height)), TextureImporterFormat.ASTC_6x6);
                 importer.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
@@ -657,6 +687,7 @@ namespace VRHeartbeatStudy.Editor
                 importer.mipmapEnabled = true;
                 importer.mipMapsPreserveCoverage = true;
                 importer.alphaTestReferenceValue = 0.40f;
+                ConfigureAndroidAstcOverride(importer, Mathf.Min(512, Mathf.Max(width, height)), TextureImporterFormat.ASTC_6x6);
                 importer.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
@@ -1271,7 +1302,7 @@ namespace VRHeartbeatStudy.Editor
         // =====================================================================
         private static Mesh BuildGroundMesh()
         {
-            const int res = 128;
+            const int res = 96;
             const float size = 180f;
             float half = size * 0.5f;
             MeshBuilder mb = MeshBuilder.Create();
@@ -1326,7 +1357,7 @@ namespace VRHeartbeatStudy.Editor
             return mb.ToMesh("ClearingGround", recalculateNormals: true);
         }
 
-        private static Mesh BuildPineTrunkMesh()
+        private static Mesh BuildPineTrunkMesh(bool farLod = false)
         {
             MeshBuilder mb = MeshBuilder.Create();
             AddTaperedTube(
@@ -1335,29 +1366,29 @@ namespace VRHeartbeatStudy.Editor
                 new Vector3(0.05f, 7.2f, -0.03f),
                 0.28f,
                 0.04f,
-                9,
-                6,
+                farLod ? 5 : 7,
+                farLod ? 3 : 5,
                 0.18f,
                 Color.white,
                 t => Vector3.right * Mathf.Sin(t * Mathf.PI) * 0.08f
             );
-            return mb.ToMesh("PineTree_Trunk", recalculateNormals: true);
+            return mb.ToMesh(farLod ? "PineTree_Far_Trunk" : "PineTree_Trunk", recalculateNormals: true);
         }
 
-        private static Mesh BuildPineFoliageMesh(System.Random rng)
+        private static Mesh BuildPineFoliageMesh(System.Random rng, bool farLod = false)
         {
             MeshBuilder mb = MeshBuilder.Create();
             Vector3 canopyCenter = new Vector3(0f, 4.6f, 0f);
             Color innerGreen = new Color(0.56f, 0.62f, 0.54f, 1f);
             Color outerGreen = new Color(0.96f, 1.00f, 0.90f, 1f);
 
-            int tiers = 6;
+            int tiers = farLod ? 4 : 6;
             for (int tier = 0; tier < tiers; tier++)
             {
                 float t = (float)tier / (tiers - 1);
                 float baseY = Mathf.Lerp(2.1f, 6.2f, t);
                 float radius = Mathf.Lerp(2.45f, 0.85f, t);
-                int boughs = Mathf.RoundToInt(Mathf.Lerp(10f, 6f, t));
+                int boughs = Mathf.RoundToInt(Mathf.Lerp(farLod ? 6f : 9f, farLod ? 4f : 5f, t));
                 float angleOff = tier * 0.55f;
 
                 for (int b = 0; b < boughs; b++)
@@ -1365,30 +1396,34 @@ namespace VRHeartbeatStudy.Editor
                     float yaw = angleOff + ((float)b / boughs) * Mathf.PI * 2f + (float)(rng.NextDouble() * 0.25 - 0.125);
                     float droop = Mathf.Lerp(26f, 14f, t) + (float)(rng.NextDouble() * 8f - 4f);
                     float roll = (float)(rng.NextDouble() * 32f - 16f);
-                    float len = radius * (0.95f + (float)rng.NextDouble() * 0.22f);
-                    float wid = len * 0.85f;
+                    float len = radius * (farLod ? 1.12f : 0.95f + (float)rng.NextDouble() * 0.22f);
+                    float wid = len * (farLod ? 1.02f : 0.85f);
                     Vector3 stemPos = new Vector3(Mathf.Sin(yaw) * 0.12f, baseY + (float)(rng.NextDouble() * 0.25 - 0.125), Mathf.Cos(yaw) * 0.12f);
                     Quaternion rot = Quaternion.Euler(90f - droop, yaw * Mathf.Rad2Deg, roll);
                     AddCurvedFoliageCard(mb, stemPos, rot, wid, len, arch: len * 0.16f, canopyCenter, innerGreen, outerGreen);
 
-                    // Secondary slightly pitched card to give true 3D thickness from side & upward angles
-                    Quaternion crossRot = Quaternion.Euler(90f - droop + 14f, yaw * Mathf.Rad2Deg + 18f, roll + 54f);
-                    AddCurvedFoliageCard(mb, stemPos, crossRot, wid * 0.85f, len * 0.9f, arch: len * 0.12f, canopyCenter, innerGreen, outerGreen);
+                    if (!farLod)
+                    {
+                        // Secondary slightly pitched card to give true 3D thickness from side & upward angles
+                        Quaternion crossRot = Quaternion.Euler(90f - droop + 14f, yaw * Mathf.Rad2Deg + 18f, roll + 54f);
+                        AddCurvedFoliageCard(mb, stemPos, crossRot, wid * 0.85f, len * 0.9f, arch: len * 0.12f, canopyCenter, innerGreen, outerGreen);
+                    }
                 }
             }
 
             // Conifer spire crown
-            for (int s = 0; s < 5; s++)
+            int spireCount = farLod ? 3 : 5;
+            for (int s = 0; s < spireCount; s++)
             {
-                float yaw = (s / 5f) * 360f;
+                float yaw = (s / (float)spireCount) * 360f;
                 Quaternion rot = Quaternion.Euler(22f, yaw, (float)(rng.NextDouble() * 20f - 10f));
-                AddCurvedFoliageCard(mb, new Vector3(0f, 6.6f, 0f), rot, 0.95f, 1.85f, 0.14f, canopyCenter, innerGreen, outerGreen);
+                AddCurvedFoliageCard(mb, new Vector3(0f, 6.6f, 0f), rot, farLod ? 1.15f : 0.95f, 1.85f, 0.14f, canopyCenter, innerGreen, outerGreen);
             }
 
-            return mb.ToMesh("PineTree_Foliage", recalculateNormals: false);
+            return mb.ToMesh(farLod ? "PineTree_Far_Foliage" : "PineTree_Foliage", recalculateNormals: false);
         }
 
-        private static Mesh BuildBirchTrunkMesh()
+        private static Mesh BuildBirchTrunkMesh(bool farLod = false)
         {
             MeshBuilder mb = MeshBuilder.Create();
             // Main gently S-curved birch trunk
@@ -1398,20 +1433,23 @@ namespace VRHeartbeatStudy.Editor
                 new Vector3(0.18f, 7.6f, 0.08f),
                 0.20f,
                 0.04f,
-                9,
-                7,
+                farLod ? 5 : 7,
+                farLod ? 4 : 6,
                 0.15f,
                 Color.white,
                 t => new Vector3(Mathf.Sin(t * Mathf.PI * 1.4f) * 0.14f, 0f, Mathf.Cos(t * Mathf.PI) * 0.08f)
             );
-            // 3 forked upper limbs
-            AddTaperedTube(mb, new Vector3(0.08f, 3.9f, 0.02f), new Vector3(-0.95f, 6.2f, 0.55f), 0.075f, 0.022f, 6, 4, 0f, Color.white, null);
-            AddTaperedTube(mb, new Vector3(0.10f, 4.5f, 0.05f), new Vector3(1.05f, 6.7f, -0.45f), 0.070f, 0.020f, 6, 4, 0f, Color.white, null);
-            AddTaperedTube(mb, new Vector3(0.12f, 5.1f, 0.04f), new Vector3(-0.35f, 7.3f, -0.90f), 0.060f, 0.018f, 6, 4, 0f, Color.white, null);
-            return mb.ToMesh("BirchTree_Trunk", recalculateNormals: true);
+            if (!farLod)
+            {
+                // 3 forked upper limbs
+                AddTaperedTube(mb, new Vector3(0.08f, 3.9f, 0.02f), new Vector3(-0.95f, 6.2f, 0.55f), 0.075f, 0.022f, 5, 3, 0f, Color.white, null);
+                AddTaperedTube(mb, new Vector3(0.10f, 4.5f, 0.05f), new Vector3(1.05f, 6.7f, -0.45f), 0.070f, 0.020f, 5, 3, 0f, Color.white, null);
+                AddTaperedTube(mb, new Vector3(0.12f, 5.1f, 0.04f), new Vector3(-0.35f, 7.3f, -0.90f), 0.060f, 0.018f, 5, 3, 0f, Color.white, null);
+            }
+            return mb.ToMesh(farLod ? "BirchTree_Far_Trunk" : "BirchTree_Trunk", recalculateNormals: true);
         }
 
-        private static Mesh BuildBirchFoliageMesh(System.Random rng)
+        private static Mesh BuildBirchFoliageMesh(System.Random rng, bool farLod = false)
         {
             MeshBuilder mb = MeshBuilder.Create();
             Vector3 canopyCenter = new Vector3(0f, 6.5f, 0f);
@@ -1431,14 +1469,18 @@ namespace VRHeartbeatStudy.Editor
             Color shadeCol = new Color(0.62f, 0.72f, 0.50f, 1f);
             Color sunlitCol = new Color(0.98f, 1.00f, 0.88f, 1f);
 
-            foreach (Vector3 c in centers)
+            int cardsPerCluster = farLod ? 1 : 3;
+            float sizeBoost = farLod ? 1.28f : 1.0f;
+            int step = farLod ? 1 : 1;
+            for (int ci = 0; ci < centers.Length; ci += step)
             {
-                for (int k = 0; k < 3; k++)
+                Vector3 c = centers[ci];
+                for (int k = 0; k < cardsPerCluster; k++)
                 {
                     float yaw = (float)(rng.NextDouble() * 360.0);
                     float pitch = (float)(rng.NextDouble() * 55.0 - 15.0);
                     float roll = (float)(rng.NextDouble() * 70.0 - 35.0);
-                    float size = 1.65f + (float)rng.NextDouble() * 0.55f;
+                    float size = (1.65f + (float)rng.NextDouble() * 0.55f) * sizeBoost;
                     Vector3 offset = new Vector3(
                         (float)(rng.NextDouble() - 0.5) * 0.45f,
                         (float)(rng.NextDouble() - 0.5) * 0.35f,
@@ -1447,10 +1489,10 @@ namespace VRHeartbeatStudy.Editor
                     AddCurvedFoliageCard(mb, c + offset - Vector3.up * (size * 0.35f), Quaternion.Euler(pitch, yaw, roll), size, size * 1.12f, size * 0.18f, canopyCenter, shadeCol, sunlitCol);
                 }
             }
-            return mb.ToMesh("BirchTree_Foliage", recalculateNormals: false);
+            return mb.ToMesh(farLod ? "BirchTree_Far_Foliage" : "BirchTree_Foliage", recalculateNormals: false);
         }
 
-        private static Mesh BuildBroadleafTrunkMesh()
+        private static Mesh BuildBroadleafTrunkMesh(bool farLod = false)
         {
             MeshBuilder mb = MeshBuilder.Create();
             AddTaperedTube(
@@ -1459,20 +1501,23 @@ namespace VRHeartbeatStudy.Editor
                 new Vector3(0f, 5.3f, 0f),
                 0.36f,
                 0.11f,
-                10,
-                6,
+                farLod ? 5 : 8,
+                farLod ? 3 : 5,
                 0.28f,
                 Color.white,
                 t => new Vector3(Mathf.Sin(t * 2.5f) * 0.08f, 0f, 0f)
             );
-            AddTaperedTube(mb, new Vector3(0f, 3.6f, 0f), new Vector3(-1.55f, 5.6f, 0.9f), 0.14f, 0.04f, 7, 4, 0f, Color.white, null);
-            AddTaperedTube(mb, new Vector3(0f, 3.9f, 0f), new Vector3(1.50f, 5.8f, 0.7f), 0.14f, 0.04f, 7, 4, 0f, Color.white, null);
-            AddTaperedTube(mb, new Vector3(0f, 4.1f, 0f), new Vector3(-0.7f, 6.0f, -1.45f), 0.13f, 0.04f, 7, 4, 0f, Color.white, null);
-            AddTaperedTube(mb, new Vector3(0f, 4.3f, 0f), new Vector3(0.9f, 6.2f, -1.2f), 0.12f, 0.04f, 7, 4, 0f, Color.white, null);
-            return mb.ToMesh("BroadleafTree_Trunk", recalculateNormals: true);
+            if (!farLod)
+            {
+                AddTaperedTube(mb, new Vector3(0f, 3.6f, 0f), new Vector3(-1.55f, 5.6f, 0.9f), 0.14f, 0.04f, 5, 3, 0f, Color.white, null);
+                AddTaperedTube(mb, new Vector3(0f, 3.9f, 0f), new Vector3(1.50f, 5.8f, 0.7f), 0.14f, 0.04f, 5, 3, 0f, Color.white, null);
+                AddTaperedTube(mb, new Vector3(0f, 4.1f, 0f), new Vector3(-0.7f, 6.0f, -1.45f), 0.13f, 0.04f, 5, 3, 0f, Color.white, null);
+                AddTaperedTube(mb, new Vector3(0f, 4.3f, 0f), new Vector3(0.9f, 6.2f, -1.2f), 0.12f, 0.04f, 5, 3, 0f, Color.white, null);
+            }
+            return mb.ToMesh(farLod ? "BroadleafTree_Far_Trunk" : "BroadleafTree_Trunk", recalculateNormals: true);
         }
 
-        private static Mesh BuildBroadleafFoliageMesh(System.Random rng)
+        private static Mesh BuildBroadleafFoliageMesh(System.Random rng, bool farLod = false)
         {
             MeshBuilder mb = MeshBuilder.Create();
             Vector3 canopyCenter = new Vector3(0f, 6.2f, 0f);
@@ -1494,14 +1539,16 @@ namespace VRHeartbeatStudy.Editor
             Color shadowGreen = new Color(0.54f, 0.64f, 0.46f, 1f);
             Color sunlitGreen = new Color(0.95f, 0.99f, 0.84f, 1f);
 
+            int cardsPerCluster = farLod ? 1 : 3;
+            float sizeBoost = farLod ? 1.26f : 1.0f;
             foreach (Vector3 c in centers)
             {
-                for (int k = 0; k < 3; k++)
+                for (int k = 0; k < cardsPerCluster; k++)
                 {
                     float yaw = (float)(rng.NextDouble() * 360.0);
                     float pitch = (float)(rng.NextDouble() * 60.0 - 15.0);
                     float roll = (float)(rng.NextDouble() * 80.0 - 40.0);
-                    float size = 2.05f + (float)rng.NextDouble() * 0.65f;
+                    float size = (2.05f + (float)rng.NextDouble() * 0.65f) * sizeBoost;
                     Vector3 offset = new Vector3(
                         (float)(rng.NextDouble() - 0.5) * 0.55f,
                         (float)(rng.NextDouble() - 0.5) * 0.40f,
@@ -1510,7 +1557,7 @@ namespace VRHeartbeatStudy.Editor
                     AddCurvedFoliageCard(mb, c + offset - Vector3.up * (size * 0.35f), Quaternion.Euler(pitch, yaw, roll), size, size * 1.15f, size * 0.22f, canopyCenter, shadowGreen, sunlitGreen);
                 }
             }
-            return mb.ToMesh("BroadleafTree_Foliage", recalculateNormals: false);
+            return mb.ToMesh(farLod ? "BroadleafTree_Far_Foliage" : "BroadleafTree_Foliage", recalculateNormals: false);
         }
 
         private static void AddCurvedFoliageCard(
@@ -1787,8 +1834,8 @@ namespace VRHeartbeatStudy.Editor
 
         private static List<Mesh> BuildMeadowGrassChunks(System.Random rng)
         {
-            const int gridCount = 3;
-            const float chunkSpan = 24f;
+            const int gridCount = 4;
+            const float chunkSpan = 18f;
             const float minCoord = -36f;
             MeshBuilder[,] buckets = new MeshBuilder[gridCount, gridCount];
             for (int gx = 0; gx < gridCount; gx++)
@@ -1799,7 +1846,7 @@ namespace VRHeartbeatStudy.Editor
             Color tipBright = new Color(0.37f, 0.56f, 0.19f, 1.0f);
             Color tipGold = new Color(0.47f, 0.62f, 0.21f, 1.0f);
 
-            const int tuftCount = 4000;
+            const int tuftCount = 2800;
             for (int i = 0; i < tuftCount; i++)
             {
                 float angle = (float)(rng.NextDouble() * Math.PI * 2.0);
@@ -1813,8 +1860,8 @@ namespace VRHeartbeatStudy.Editor
                 int bz = Mathf.Clamp(Mathf.FloorToInt((z - minCoord) / chunkSpan), 0, gridCount - 1);
                 MeshBuilder mb = buckets[bx, bz];
 
-                int blades = 4;
-                float tuftHeight = 0.22f + (float)rng.NextDouble() * 0.22f;
+                int blades = 3;
+                float tuftHeight = 0.23f + (float)rng.NextDouble() * 0.22f;
                 Color tip = Color.Lerp(tipBright, tipGold, (float)rng.NextDouble() * 0.55f);
 
                 for (int b = 0; b < blades; b++)
@@ -1830,10 +1877,10 @@ namespace VRHeartbeatStudy.Editor
                         mb,
                         new Vector3(x + bladeOffset.x, y - 0.02f, z + bladeOffset.z),
                         Quaternion.Euler(0f, yaw, 0f),
-                        0.052f,
+                        0.062f,
                         tuftHeight * (0.85f + (float)rng.NextDouble() * 0.30f),
                         bend,
-                        2,
+                        1,
                         baseDark,
                         tip
                     );
@@ -2243,32 +2290,35 @@ namespace VRHeartbeatStudy.Editor
             System.Random rng,
             GameObject pinePrefab,
             GameObject birchPrefab,
-            GameObject oakPrefab)
+            GameObject oakPrefab,
+            GameObject pineFarPrefab,
+            GameObject birchFarPrefab,
+            GameObject oakFarPrefab)
         {
             GameObject treesRoot = new GameObject("Trees");
             treesRoot.transform.SetParent(parent);
 
             List<Vector2> placed = new List<Vector2>();
 
-            // Inner sunlit clearing framing ring (birches & oaks; forward corridor kept open to 23 m+)
+            // Inner sunlit clearing framing ring (full-detail, casts dappled shadows onto clearing meadow)
             PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
                 targetCount: 24, rMin: 14.8f, rMax: 22.5f, forwardMinDist: 23.0f, minSpacing: 3.8f,
-                scaleMin: 0.90f, scaleMax: 1.18f, castShadows: true, birchBias: 0.50f);
+                scaleMin: 0.90f, scaleMax: 1.18f, castShadows: true, receiveShadows: true, birchBias: 0.50f);
 
-            // Mid-near shadowed woodland ring
+            // Mid-near woodland ring (full-detail, outside Quest 22m shadowDistance -> zero shadow-pass cost)
             PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
                 targetCount: 46, rMin: 22.0f, rMax: 31.0f, forwardMinDist: 24.5f, minSpacing: 3.4f,
-                scaleMin: 0.95f, scaleMax: 1.30f, castShadows: true, birchBias: 0.30f);
+                scaleMin: 0.95f, scaleMax: 1.30f, castShadows: false, receiveShadows: true, birchBias: 0.30f);
 
-            // Mid-far lush woodland ring (no shadow-pass cost for Quest 3S 90 Hz headroom)
-            PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
+            // Mid-far lush woodland ring (lightweight far-tier mesh, zero shadow cast/receive cost)
+            PlaceTreeRing(treesRoot.transform, placed, rng, birchFarPrefab, oakFarPrefab, pineFarPrefab,
                 targetCount: 70, rMin: 30.0f, rMax: 44.0f, forwardMinDist: 25.5f, minSpacing: 3.4f,
-                scaleMin: 1.05f, scaleMax: 1.42f, castShadows: false, birchBias: 0.28f);
+                scaleMin: 1.05f, scaleMax: 1.42f, castShadows: false, receiveShadows: false, birchBias: 0.28f);
 
-            // Outer hillside forest backdrop ring (closes horizon gaps completely, zero shadow cost)
-            PlaceTreeRing(treesRoot.transform, placed, rng, birchPrefab, oakPrefab, pinePrefab,
+            // Outer hillside forest backdrop ring (lightweight far-tier mesh, closes horizon completely)
+            PlaceTreeRing(treesRoot.transform, placed, rng, birchFarPrefab, oakFarPrefab, pineFarPrefab,
                 targetCount: 175, rMin: 42.0f, rMax: 78.0f, forwardMinDist: 29.0f, minSpacing: 3.5f,
-                scaleMin: 1.25f, scaleMax: 1.90f, castShadows: false, birchBias: 0.22f);
+                scaleMin: 1.25f, scaleMax: 1.90f, castShadows: false, receiveShadows: false, birchBias: 0.22f);
         }
 
         private static void PlaceTreeRing(
@@ -2286,6 +2336,7 @@ namespace VRHeartbeatStudy.Editor
             float scaleMin,
             float scaleMax,
             bool castShadows,
+            bool receiveShadows,
             float birchBias)
         {
             int count = 0;
@@ -2329,11 +2380,12 @@ namespace VRHeartbeatStudy.Editor
                 float sc = Mathf.Lerp(scaleMin, scaleMax, (float)rng.NextDouble());
                 tree.transform.localScale = new Vector3(sc, sc * Mathf.Lerp(0.92f, 1.12f, (float)rng.NextDouble()), sc);
 
-                if (!castShadows)
+                if (!castShadows || !receiveShadows)
                 {
                     foreach (MeshRenderer mr in tree.GetComponentsInChildren<MeshRenderer>())
                     {
-                        mr.shadowCastingMode = ShadowCastingMode.Off;
+                        if (!castShadows) mr.shadowCastingMode = ShadowCastingMode.Off;
+                        if (!receiveShadows) mr.receiveShadows = false;
                     }
                 }
             }
@@ -2541,11 +2593,11 @@ namespace VRHeartbeatStudy.Editor
                 new Color(1.0f, 0.98f, 0.88f, 0.35f),
                 new Color(1.0f, 0.94f, 0.78f, 0.65f)
             );
-            main.maxParticles = 55;
+            main.maxParticles = 35;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
 
             var emission = pollen.emission;
-            emission.rateOverTime = 5f;
+            emission.rateOverTime = 3.5f;
 
             var shape = pollen.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
@@ -2577,11 +2629,11 @@ namespace VRHeartbeatStudy.Editor
             cMain.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 0.65f);
             cMain.startSize = new ParticleSystem.MinMaxCurve(28f, 48f);
             cMain.startColor = new Color(1.0f, 1.0f, 1.0f, 0.62f);
-            cMain.maxParticles = 34;
+            cMain.maxParticles = 18;
             cMain.simulationSpace = ParticleSystemSimulationSpace.World;
 
             var cEmission = clouds.emission;
-            cEmission.rateOverTime = 0.70f;
+            cEmission.rateOverTime = 0.40f;
 
             var cShape = clouds.shape;
             cShape.shapeType = ParticleSystemShapeType.Box;
