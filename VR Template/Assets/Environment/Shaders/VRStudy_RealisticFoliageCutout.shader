@@ -24,47 +24,45 @@ Shader "Custom/VRStudy/RealisticFoliageCutout"
         Cull Off
 
         CGPROGRAM
-        #pragma surface surf Standard alphatest:_Cutoff fullforwardshadows vertex:vert addshadow
+        // Mobile VR (Quest 3S): Lambert + single directional light eliminates full GGX PBR & IBL cubemap lookups on alpha-tested canopies.
+        #pragma surface surf Lambert alphatest:_Cutoff vertex:vert addshadow noforwardadd nolightmap nodynlightmap nodirlightmap novertexlights
         #pragma multi_compile_instancing
         #pragma target 3.0
 
         sampler2D _MainTex;
         fixed4 _Color;
-        half _Glossiness;
-        half _Metallic;
-        float _WindSpeed;
-        float _WindStrength;
+        half _WindSpeed;
+        half _WindStrength;
         fixed4 _TranslucencyColor;
         half _TranslucencyStrength;
 
         struct Input
         {
             float2 uv_MainTex;
-            float4 color : COLOR;
-            float3 viewDir;
+            fixed4 color : COLOR;
+            half3 viewDir;
         };
 
         void vert(inout appdata_full v)
         {
             float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-            float sway = v.color.a;
+            half sway = v.color.a;
             float phase = _Time.y * _WindSpeed + worldPos.x * 0.45 + worldPos.z * 0.35;
-            float primary = sin(phase) + 0.35 * sin(phase * 2.15 + worldPos.y * 0.60);
-            float crossBreeze = cos(phase * 0.85 + 1.1) + 0.25 * sin(phase * 1.9 - worldPos.y * 0.50);
+            half primary = sin(phase) + 0.35h * sin(phase * 2.15 + worldPos.y * 0.60);
+            half crossBreeze = cos(phase * 0.85 + 1.1);
 
             v.vertex.x += primary * _WindStrength * sway;
-            v.vertex.z += crossBreeze * _WindStrength * 0.75 * sway;
+            v.vertex.z += crossBreeze * _WindStrength * 0.75h * sway;
         }
 
-        void surf(Input IN, inout SurfaceOutputStandard o)
+        void surf(Input IN, inout SurfaceOutput o)
         {
             fixed4 tex = tex2D(_MainTex, IN.uv_MainTex);
             fixed3 albedo = tex.rgb * IN.color.rgb * _Color.rgb;
-            float backLight = pow(saturate(dot(-_WorldSpaceLightPos0.xyz, normalize(IN.viewDir))), 3.0);
+            half backDot = saturate(dot(-_WorldSpaceLightPos0.xyz, normalize(IN.viewDir)));
+            half backLight = backDot * backDot * backDot;
             o.Albedo = albedo;
-            o.Emission = albedo * _TranslucencyColor.rgb * (_TranslucencyStrength * (0.65 + 1.45 * backLight));
-            o.Metallic = _Metallic;
-            o.Smoothness = _Glossiness;
+            o.Emission = albedo * _TranslucencyColor.rgb * (_TranslucencyStrength * (0.65h + 1.45h * backLight));
             o.Alpha = tex.a;
         }
         ENDCG

@@ -13,53 +13,48 @@ Shader "Custom/VRStudy/SunlitFoliage"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        Tags { "RenderType"="Opaque" "IgnoreProjector"="True" }
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
+        // Mobile VR (Quest 3S): Lightweight Lambert diffuse + translucency emission for shrubs.
+        #pragma surface surf Lambert vertex:vert addshadow noforwardadd nolightmap nodynlightmap nodirlightmap novertexlights
         #pragma multi_compile_instancing
         #pragma target 3.0
 
         sampler2D _MainTex;
         fixed4 _Color;
-        half _Glossiness;
-        half _Metallic;
-        float _WindSpeed;
-        float _WindStrength;
+        half _WindSpeed;
+        half _WindStrength;
         fixed4 _TranslucencyColor;
         half _TranslucencyStrength;
 
         struct Input
         {
             float2 uv_MainTex;
-            float4 color : COLOR;
+            fixed4 color : COLOR;
         };
 
         void vert(inout appdata_full v)
         {
             float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-            float sway = v.color.a;
+            half sway = v.color.a;
             float phase = _Time.y * _WindSpeed + worldPos.x * 0.4 + worldPos.z * 0.3;
-            float primary = sin(phase);
-            float secondary = sin(phase * 2.17 + worldPos.y * 0.65) * 0.35;
-            float crossBreeze = cos(phase * 0.83 + 1.15) + sin(phase * 1.85 - worldPos.y * 0.5) * 0.30;
+            half primary = sin(phase) + 0.35h * sin(phase * 2.17 + worldPos.y * 0.65);
+            half crossBreeze = cos(phase * 0.83 + 1.15);
 
-            v.vertex.x += (primary + secondary) * _WindStrength * sway;
-            v.vertex.z += crossBreeze * _WindStrength * 0.75 * sway;
+            v.vertex.x += primary * _WindStrength * sway;
+            v.vertex.z += crossBreeze * _WindStrength * 0.75h * sway;
         }
 
-        void surf(Input IN, inout SurfaceOutputStandard o)
+        void surf(Input IN, inout SurfaceOutput o)
         {
             fixed3 tex = tex2D(_MainTex, IN.uv_MainTex).rgb;
-            fixed3 baseCol = IN.color.rgb * _Color.rgb * tex;
-            o.Albedo = baseCol;
+            o.Albedo = IN.color.rgb * _Color.rgb * tex;
             o.Emission = IN.color.rgb * _TranslucencyColor.rgb * _TranslucencyStrength;
-            o.Metallic = _Metallic;
-            o.Smoothness = _Glossiness;
             o.Alpha = 1.0;
         }
         ENDCG
     }
-    FallBack "Diffuse"
+    FallBack "Mobile/Diffuse"
 }

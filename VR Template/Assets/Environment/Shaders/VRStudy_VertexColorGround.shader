@@ -12,11 +12,12 @@ Shader "Custom/VRStudy/VertexColorGround"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        Tags { "RenderType"="Opaque" "IgnoreProjector"="True" }
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows
+        // Mobile VR (Quest 3S): Lambert + single normal tap (keeps dual-frequency albedo detail to avoid tiling).
+        #pragma surface surf Lambert noforwardadd nolightmap nodynlightmap nodirlightmap novertexlights
         #pragma multi_compile_instancing
         #pragma target 3.0
 
@@ -25,34 +26,29 @@ Shader "Custom/VRStudy/VertexColorGround"
         half _BumpScale;
         fixed4 _Color;
         half _DetailStrength;
-        half _Glossiness;
-        half _Metallic;
 
         struct Input
         {
             float2 uv_MainTex;
-            float4 color : COLOR;
+            fixed4 color : COLOR;
         };
 
-        void surf(Input IN, inout SurfaceOutputStandard o)
+        void surf(Input IN, inout SurfaceOutput o)
         {
             float2 macroUv = IN.uv_MainTex * 0.13 + float2(0.37, 0.21);
             fixed3 microTex = tex2D(_MainTex, IN.uv_MainTex).rgb;
             fixed3 macroTex = tex2D(_MainTex, macroUv).rgb;
-            fixed3 combinedTex = microTex * 0.62 + macroTex * 0.38;
-            fixed3 detail = lerp(fixed3(1.0, 1.0, 1.0), combinedTex * 2.0, _DetailStrength);
+            fixed3 combinedTex = microTex * 0.62h + macroTex * 0.38h;
+            fixed3 detail = lerp(fixed3(1.0, 1.0, 1.0), combinedTex * 2.0h, _DetailStrength);
 
             half3 nMicro = UnpackNormal(tex2D(_BumpMap, IN.uv_MainTex));
-            half3 nMacro = UnpackNormal(tex2D(_BumpMap, macroUv));
-            half3 n = half3((nMicro.xy + nMacro.xy * 0.45) * _BumpScale, nMicro.z);
-            o.Normal = normalize(n);
+            nMicro.xy *= _BumpScale;
+            o.Normal = normalize(nMicro);
 
             o.Albedo = IN.color.rgb * _Color.rgb * detail;
-            o.Metallic = _Metallic;
-            o.Smoothness = _Glossiness;
             o.Alpha = 1.0;
         }
         ENDCG
     }
-    FallBack "Diffuse"
+    FallBack "Mobile/Diffuse"
 }
